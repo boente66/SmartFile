@@ -23,6 +23,9 @@ class CapturePdfPage:
     physical_area_mm: tuple | None = None
     output_format: str = "A4_AUTO"
     detected_color: str | None = None
+    acquisition: dict = field(default_factory=dict)
+    capture_confirmed: bool = False
+    acquisition_damage_risk: bool = False
 
 
 @dataclass(slots=True)
@@ -57,6 +60,9 @@ class CapturePdfWorkspace:
                 measurement_source=page.measurement_source,
                 physical_area_mm=page.physical_area_mm, output_format=page.output_format,
                 detected_color=page.detected_color,
+                acquisition=page.acquisition.copy(),
+                capture_confirmed=page.capture_confirmed,
+                acquisition_damage_risk=page.acquisition_damage_risk,
             )
             for page in self.pages
         ]

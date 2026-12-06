@@ -1,4 +1,5 @@
 from io import BytesIO
+from uuid import uuid4
 
 from PIL import Image
 from app.system.system_identification import SystemIdentification
@@ -203,6 +204,15 @@ class ScanService:
             except (AttributeError, TypeError, ValueError): pass
             dev.start()
             image = dev.snap()
+            image.info["acquisition"] = {
+                "capture_id": str(uuid4()), "device": config.device_name,
+                "backend": "sane", "source": config.source_name,
+                "requested_dpi": config.dpi, "reported_dpi": effective,
+                "image_metadata_dpi": image.info.get("dpi"),
+                "original_pixels": image.size, "geometry_unit": "mm" if area else None,
+                "acquisition_coordinates": tuple(values) if area else None,
+                "reported_area_mm": area, "resized": False,
+            }
             image.info["requested_dpi"] = config.dpi
             if effective: image.info["effective_dpi"] = (effective, effective)
             if area and effective:

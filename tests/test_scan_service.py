@@ -163,6 +163,12 @@ def test_sane_effective_dpi_readback_is_different_from_requested(monkeypatch):
     image=ScanService._scan_linux(ScanConfigModel('device',dpi=300,color_mode='gray'))
     assert image.info['requested_dpi']==300
     assert image.info['effective_dpi']==(200,200)
+    acquisition = image.info['acquisition']
+    assert acquisition['requested_dpi'] == 300
+    assert acquisition['reported_dpi'] == 200
+    assert acquisition['image_metadata_dpi'] is None
+    assert acquisition['original_pixels'] == (10, 10)
+    assert acquisition['geometry_unit'] is None
     image.close()
 
 
