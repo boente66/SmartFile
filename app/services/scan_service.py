@@ -9,6 +9,19 @@ class ScanService:
     Serviço de digitalização real.
     """
 
+    @staticmethod
+    def describe_color(image: Image.Image) -> str:
+        """Classifica uma amostra como informativa; não altera os pixels."""
+        sample = image.convert("RGB")
+        try:
+            sample.thumbnail((256, 256))
+            pixels = sample.tobytes()
+            colored = sum(max(pixels[i:i + 3]) - min(pixels[i:i + 3]) >= 30
+                          and max(pixels[i:i + 3]) >= 60 for i in range(0, len(pixels), 3))
+            return "Colorido" if colored >= max(3, len(pixels) // 3000) else "Tons neutros (estimado)"
+        finally:
+            sample.close()
+
     # -------------------------
     # LISTAR DISPOSITIVOS
     # -------------------------

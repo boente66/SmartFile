@@ -79,6 +79,7 @@ class BackupService:
                 manifest_files = self._write_zip(
                     temporary_output, sources, created_at, progress
                 )
+                self._verify_archive(temporary_output, manifest_files)
 
             publish_file(temporary_output, output)
             temporary_output.unlink(missing_ok=True)
@@ -136,13 +137,22 @@ class BackupService:
             allowZip64=True,
         ) as archive:
             for index, (source, archive_name) in enumerate(sources, start=1):
-                checksum = self._sha256(source)
-                archive.write(source, archive_name)
+                digest = hashlib.sha256()
+                size = 0
+                with source.open("rb") as input_stream, archive.open(archive_name, "w", force_zip64=True) as output_stream:
+                    before = os.fstat(input_stream.fileno())
+                    for chunk in iter(lambda: input_stream.read(self.CHUNK_SIZE), b""):
+                        digest.update(chunk)
+                        size += len(chunk)
+                        output_stream.write(chunk)
+                    after = os.fstat(input_stream.fileno())
+                if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                    raise BackupStorageError("Arquivo modificado durante o backup; tente novamente.")
                 manifest_files.append(
                     {
                         "path": archive_name,
-                        "size": source.stat().st_size,
-                        "sha256": checksum,
+                        "size": size,
+                        "sha256": digest.hexdigest(),
                     }
                 )
                 value = 10 + int((index / total) * 80)
@@ -170,6 +180,23 @@ class BackupService:
                 json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"),
             )
         return manifest_files
+
+    @classmethod
+    def _verify_archive(cls, output: Path, manifest_files: list[dict[str, object]]) -> None:
+        """Confere os bytes efetivamente legíveis antes de publicar o backup."""
+        with zipfile.ZipFile(output, "r") as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            if manifest.get("files") != manifest_files:
+                raise BackupStorageError("Falha na verificação de integridade do manifesto.")
+            for item in manifest_files:
+                digest = hashlib.sha256()
+                size = 0
+                with archive.open(str(item["path"])) as source:
+                    for chunk in iter(lambda: source.read(cls.CHUNK_SIZE), b""):
+                        digest.update(chunk)
+                        size += len(chunk)
+                if size != item["size"] or digest.hexdigest() != item["sha256"]:
+                    raise BackupStorageError("Falha na verificação de integridade do backup.")
 
     @staticmethod
     def _tree_files(root: Path, archive_root: str) -> Iterable[tuple[Path, str]]:

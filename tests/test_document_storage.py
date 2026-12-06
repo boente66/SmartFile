@@ -18,6 +18,20 @@ def _checksum(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def test_cleanup_logs_failure_without_disclosing_path(tmp_path, monkeypatch, caplog):
+    sensitive = tmp_path / "documento-confidencial.part"
+    sensitive.write_bytes(b"dados")
+
+    def fail_unlink(self, *args, **kwargs):
+        raise PermissionError(13, "acesso negado", str(self))
+
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+    DocumentStorageService._cleanup(sensitive)
+    assert sensitive.exists()
+    assert "erro 13" in caplog.text
+    assert str(sensitive) not in caplog.text
+
+
 def test_app_paths_creates_complete_structure(tmp_path: Path):
     paths = AppPaths(tmp_path / "SmartFile")
     paths.ensure_directories()

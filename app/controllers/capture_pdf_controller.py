@@ -589,6 +589,18 @@ class CapturePdfController:
         description = geometry.description() if geometry else ""
         if geometry:
             description += "\nRecorte aplicado à saída." if CapturePdfService.can_crop(page) else "\nRecorte não aplicado: revise as bordas; saída preserva a área original."
+            description += f"\nConfiança: {geometry.confidence * 100:.0f}%"
+            if page.scan_dpi:
+                description += f"\nResolução: {page.scan_dpi} dpi"
+            if page.detected_color:
+                description += f"\nCor: {page.detected_color}"
+        valid = bool(page and CapturePdfService.can_crop(page))
+        if page and page.source_kind == "PDF":
+            self.view.geometry_status.setText("Página PDF existente")
+            self.view.page_validation_label.setText("Recorte não exigido para PDF existente")
+        else:
+            self.view.geometry_status.setText("Marcação utilizável" if valid else "Marcação aguardando revisão")
+            self.view.page_validation_label.setText("Marcação utilizável para recorte" if valid else ("Revise as bordas antes de salvar" if page and page.source_kind == "SCAN" else "Revise as bordas para aplicar o recorte"))
         self.view.geometry_label.setText(description)
 
     def _manual_geometry(self, corners):
@@ -632,10 +644,17 @@ class CapturePdfController:
 
     def _set_busy(self, busy: bool) -> None:
         self.view.set_document_state(self.state.output_name, len(self.state.pages), busy or bool(self._geometry_workers) or self._render_worker is not None or self._render_pending)
+        self._update_validation_state()
 
     def _update_view_state(self) -> None:
         busy = self._operation_worker is not None or self._scan_worker is not None or bool(self._geometry_workers) or self._render_worker is not None or self._render_pending
         self.view.set_document_state(self.state.output_name, len(self.state.pages), busy)
+        self._update_validation_state()
+
+    def _update_validation_state(self) -> None:
+        pending = sum(page.source_kind == "SCAN" and not CapturePdfService.can_crop(page)
+                      for page in self.state.pages)
+        self.view.set_validation_state(pending)
 
     def _show_progress(self, value: int, message: str) -> None:
         self.view.set_status(f"{message} {value}%")

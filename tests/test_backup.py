@@ -9,6 +9,7 @@ import pytest
 from app.database.database import Database
 from app.errors.backup_exceptions import (
     BackupPermissionError,
+    BackupStorageError,
     InvalidBackupDestinationError,
 )
 from app.services.backup_service import BackupService
@@ -20,6 +21,25 @@ class _Context:
 
     def is_system_admin(self):
         return self.current_user.is_superuser
+
+
+def test_invalid_archive_is_not_published(tmp_path, monkeypatch):
+    database = Database(str(tmp_path / "data" / "smartfile.db"))
+    service = BackupService(database, _Context(True))
+    original = service._write_zip
+
+    def corrupt_manifest(*args, **kwargs):
+        entries = original(*args, **kwargs)
+        entries[0]["sha256"] = "0" * 64
+        return entries
+
+    monkeypatch.setattr(service, "_write_zip", corrupt_manifest)
+    output = tmp_path / "backup.zip"
+    with pytest.raises(BackupStorageError, match="integridade"):
+        service.create_full_backup(output)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".backup.zip.*.tmp"))
+    database.close()
 
 
 def test_system_administrator_creates_consistent_full_zip(tmp_path):

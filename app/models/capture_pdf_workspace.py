@@ -22,6 +22,7 @@ class CapturePdfPage:
     measurement_source: str = "UNKNOWN"
     physical_area_mm: tuple | None = None
     output_format: str = "A4_AUTO"
+    detected_color: str | None = None
 
 
 @dataclass(slots=True)
@@ -55,6 +56,7 @@ class CapturePdfWorkspace:
                 geometry=page.geometry, scan_dpi=page.scan_dpi,
                 measurement_source=page.measurement_source,
                 physical_area_mm=page.physical_area_mm, output_format=page.output_format,
+                detected_color=page.detected_color,
             )
             for page in self.pages
         ]

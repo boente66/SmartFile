@@ -203,6 +203,11 @@ def test_invalid_recovery_data_is_generic_and_does_not_change_password(tmp_path:
     auth.ensure_recovery_codes()
     auth.logout()
 
+    with pytest.raises(PasswordRecoveryError):
+        auth.reset_password_with_recovery_code(
+            "pessoa", "SF-AAAA-AAAA-AAAA-AAAÉ", "nova-senha-123", "nova-senha-123"
+        )
+
     with pytest.raises(
         PasswordRecoveryError,
         match="Não foi possível validar os dados de recuperação",

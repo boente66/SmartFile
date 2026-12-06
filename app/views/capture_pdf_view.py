@@ -54,14 +54,16 @@ class CapturePdfView(QWidget):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName("capturePdfSplitter")
-        splitter.addWidget(self._build_scan_panel())
+        self.scan_panel = self._build_scan_panel()
+        splitter.addWidget(self.scan_panel)
         splitter.addWidget(self._build_pages_panel())
         splitter.addWidget(self._build_preview_panel())
         splitter.setSizes([280, 210, 760])
         splitter.setStretchFactor(2, 1)
         splitter.setCollapsible(0, True)
-        splitter.setCollapsible(1, True)
+        splitter.setCollapsible(1, False)
         self.splitter = splitter
+        self.scan_panel.hide()
         root.addWidget(splitter, 1)
         root.addWidget(self._build_footer())
 
@@ -89,6 +91,14 @@ class CapturePdfView(QWidget):
         self.btn_add_top.setMenu(add_menu)
         for button in (self.btn_scan_top, self.btn_import_top, self.btn_open_top, self.btn_add_top):
             layout.addWidget(button)
+        self.btn_advanced = QToolButton()
+        self.btn_advanced.setObjectName("capturePdfToolbarButton")
+        self.btn_advanced.setText("Opções avançadas")
+        IconProvider.apply(self.btn_advanced, "provider_settings")
+        self.btn_advanced.setCheckable(True)
+        self.btn_advanced.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.btn_advanced.toggled.connect(self._toggle_scan_panel)
+        layout.addWidget(self.btn_advanced)
         layout.addStretch()
         self.origin_label = QLabel("Origem selecionada: —")
         self.origin_label.setObjectName("capturePdfOrigin")
@@ -98,6 +108,9 @@ class CapturePdfView(QWidget):
         self.btn_refresh.clicked.connect(self.refresh_devices_requested.emit)
         layout.addWidget(self.btn_refresh)
         return header
+
+    def _toggle_scan_panel(self, visible: bool) -> None:
+        self.scan_panel.setVisible(visible)
 
     def _build_scan_panel(self) -> QWidget:
         scroll = QScrollArea(); scroll.setObjectName("capturePdfScanScroll")
@@ -146,7 +159,7 @@ class CapturePdfView(QWidget):
         return scroll
 
     def _build_pages_panel(self) -> QWidget:
-        panel = QFrame(); panel.setObjectName("capturePdfPanel"); panel.setMinimumWidth(180)
+        panel = QFrame(); panel.setObjectName("capturePdfPanel"); panel.setMinimumWidth(200)
         layout = QVBoxLayout(panel); layout.setContentsMargins(10, 10, 10, 10)
         self.pages_heading = self._heading("PÁGINAS (0)"); layout.addWidget(self.pages_heading)
         self.page_list = QListWidget(); self.page_list.setObjectName("capturePdfPages")
@@ -190,7 +203,6 @@ class CapturePdfView(QWidget):
         self._menu_action(more_menu, "Limpar workspace", "trash", self.clear_requested.emit)
         more.setMenu(more_menu); tools.addWidget(more); tools.addStretch()
         layout.addLayout(tools)
-        self.geometry_label = QLabel(""); layout.addWidget(self.geometry_label)
         geometry_tools = QHBoxLayout()
         self.geometry_buttons = []
         for text, signal in (("Detectar bordas", self.detect_requested), ("Redefinir", self.reset_geometry_requested)):
@@ -201,7 +213,25 @@ class CapturePdfView(QWidget):
         geometry_tools.addWidget(self.crop_preview)
         layout.addLayout(geometry_tools)
         self.preview = DocumentGeometryPreview(); self.preview.corners_changed.connect(self.geometry_changed.emit); self.preview.setObjectName("capturePdfPreview")
-        layout.addWidget(self.preview, 1)
+        content = QHBoxLayout()
+        content.addWidget(self.preview, 1)
+        information = QFrame(); information.setObjectName("capturePdfPanel")
+        information.setMinimumWidth(210); information.setMaximumWidth(280)
+        information_layout = QVBoxLayout(information)
+        information_layout.addWidget(self._heading("Informações da página"))
+        self.geometry_status = QLabel("Nenhuma página selecionada")
+        self.geometry_status.setWordWrap(True)
+        information_layout.addWidget(self.geometry_status)
+        self.geometry_label = QLabel(""); self.geometry_label.setWordWrap(True)
+        self.geometry_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        information_layout.addWidget(self.geometry_label)
+        information_layout.addWidget(self._heading("Validação da página"))
+        self.page_validation_label = QLabel("Aguardando página")
+        self.page_validation_label.setWordWrap(True)
+        information_layout.addWidget(self.page_validation_label)
+        information_layout.addStretch()
+        content.addWidget(information)
+        layout.addLayout(content, 1)
         navigation = QHBoxLayout()
         self.btn_first = self._nav("Primeira página", "viewer_first_page", lambda: self.page_list.setCurrentRow(0))
         self.btn_prev = self._nav("Página anterior", "viewer_previous_page", lambda: self._step(-1))
@@ -218,10 +248,11 @@ class CapturePdfView(QWidget):
         layout = QHBoxLayout(footer); layout.setContentsMargins(18, 10, 18, 10)
         self.document_label = QLabel("Documento: Novo documento")
         self.count_label = QLabel("Páginas: 0")
-        layout.addWidget(self.document_label); layout.addStretch(); layout.addWidget(self.count_label); layout.addSpacing(24)
+        self.validation_label = QLabel("")
+        layout.addWidget(self.document_label); layout.addStretch(); layout.addWidget(self.count_label); layout.addWidget(self.validation_label); layout.addSpacing(24)
         self.btn_save = QPushButton("Salvar PDF..."); IconProvider.apply(self.btn_save, "pdf_save")
         self.btn_save.clicked.connect(self._choose_save)
-        self.btn_ged = QPushButton("Adicionar ao SmartFile..."); self.btn_ged.setObjectName("capturePdfGed")
+        self.btn_ged = QPushButton("Adicionar ao GED..."); self.btn_ged.setObjectName("capturePdfGed")
         IconProvider.apply(self.btn_ged, "import"); self.btn_ged.clicked.connect(self.add_to_ged_requested.emit)
         layout.addWidget(self.btn_save); layout.addWidget(self.btn_ged)
         return footer
@@ -264,7 +295,10 @@ class CapturePdfView(QWidget):
             self.page_list.addItem(item)
         self.page_list.blockSignals(False); self._building_pages = False
         if pages: self.page_list.setCurrentRow(min(max(current, 0), len(pages) - 1))
-        else: self.preview.set_pixmap(QPixmap()); self.preview.set_geometry(None); self.geometry_label.clear(); self.page_indicator.setText("0 / 0")
+        else:
+            self.preview.set_pixmap(QPixmap()); self.preview.set_geometry(None); self.geometry_label.clear(); self.page_indicator.setText("0 / 0")
+            self.geometry_status.setText("Nenhuma página selecionada")
+            self.page_validation_label.setText("Aguardando página")
 
     def set_document_state(self, name: str, count: int, busy: bool) -> None:
         self.document_label.setText(f"Documento: {name}"); self.count_label.setText(f"Páginas: {count}")
@@ -277,6 +311,12 @@ class CapturePdfView(QWidget):
 
     def set_status(self, message: str) -> None:
         self.setToolTip(message)
+
+    def set_validation_state(self, pending: int) -> None:
+        self.validation_label.setText(f"Revisão pendente: {pending}" if pending else "")
+        if pending:
+            self.btn_save.setEnabled(False)
+            self.btn_ged.setEnabled(False)
 
     def selected_indexes(self) -> list[int]:
         return sorted({self.page_list.row(item) for item in self.page_list.selectedItems()})

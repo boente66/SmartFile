@@ -153,7 +153,8 @@ class DeliveryHttpClient:
             return self._response(connection)
         finally:connection.close()
 
-    def _connection(self, host: str, port: int): return http.client.HTTPConnection(host, port, timeout=self.timeout)
+    def _connection(self, host: str, port: int):
+        return http.client.HTTPConnection(host, port, timeout=self.timeout)
 
     @staticmethod
     def _response(connection) -> dict:

@@ -506,7 +506,7 @@ class DocumentDeliveryService:
         except (ValueError, TypeError, AttributeError) as exc:
             raise DeliveryValidationError("Identidade da entrega inválida.") from exc
         sender = self.instances.repository.find_by_instance_id(str(payload["sender_instance_id"]))
-        if sender is None or sender.is_local: raise DeliveryValidationError("Instalação remetente não cadastrada.")
+        if sender is None or sender.is_local or not sender.enabled: raise DeliveryValidationError("Instalação remetente não cadastrada ou desativada.")
         organization_id = sender.organization_id; local = self.instances.local(organization_id)
         if payload["recipient_instance_id"] != local.instance_id: raise DeliveryValidationError("Entrega destinada a outra instalação.")
         sender_user = self.users.find_by_username(str(payload["sender_username"] or ""))
@@ -516,7 +516,13 @@ class DocumentDeliveryService:
         self._validate_recipient(organization_id, sender_user.id)
         self._validate_recipient(organization_id, recipient_user.id)
         existing = self.deliveries.find_by_protocol(str(payload["protocol_number"]))
-        if existing: return existing
+        if existing:
+            if (existing.organization_id != organization_id
+                    or existing.sender_instance_id != sender.instance_id
+                    or existing.recipient_instance_id != local.instance_id
+                    or existing.delivery_uuid != str(payload["delivery_uuid"])):
+                raise DeliveryValidationError("Protocolo não corresponde à entrega ou instalação.")
+            return existing
         validated_items = []
         if not isinstance(payload["items"], list) or not payload["items"]:
             raise DeliveryValidationError("A entrega deve possuir ao menos um documento.")
@@ -681,16 +687,20 @@ class DocumentDeliveryService:
             UUID(request_uuid)
         except (ValueError, TypeError, AttributeError) as exc:
             raise DeliveryValidationError("Identidade da solicitação inválida.") from exc
-        existing = self.requests.find_by_uuid(request_uuid)
-        if existing:
-            return existing
         origin = self.instances.repository.find_by_instance_id(str(payload["origin_instance_id"]))
-        if origin is None or origin.is_local:
-            raise DeliveryValidationError("Instalação solicitante não cadastrada.")
+        if origin is None or origin.is_local or not origin.enabled:
+            raise DeliveryValidationError("Instalação solicitante não cadastrada ou desativada.")
         organization_id = origin.organization_id
         local = self.instances.local(organization_id)
         if str(payload["target_instance_id"]) != local.instance_id:
             raise DeliveryValidationError("Solicitação destinada a outra instalação.")
+        existing = self.requests.find_by_uuid(request_uuid)
+        if existing:
+            if (existing.organization_id != organization_id
+                    or existing.origin_instance_id != origin.instance_id
+                    or existing.target_instance_id != local.instance_id):
+                raise DeliveryValidationError("Solicitação não corresponde à instalação ou organização.")
+            return existing
         requester = self.users.find_by_username(str(payload["requester_username"] or ""))
         assignee = self.users.find_by_username(str(payload["assignee_username"] or ""))
         if requester is None or assignee is None:

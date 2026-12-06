@@ -63,7 +63,7 @@ class CapturePdfService:
         return CapturePdfPage(source_kind="SCAN", image=image.convert("RGB"),
             scan_dpi=image.info.get("effective_dpi") or image.info.get("requested_dpi"),
             measurement_source="DEVICE_GEOMETRY" if image.info.get("physical_area_mm") else "SCANNER_DPI" if image.info.get("effective_dpi") else "ESTIMATED" if image.info.get("requested_dpi") else "UNKNOWN",
-            physical_area_mm=image.info.get("physical_area_mm"))
+            physical_area_mm=image.info.get("physical_area_mm"), detected_color=image.info.get("detected_color"))
 
     @classmethod
     def render_page(
@@ -105,6 +105,10 @@ class CapturePdfService:
     ) -> Path:
         if not pages:
             raise ValueError("Nenhuma página disponível para gerar o PDF.")
+        invalid = [str(index) for index, page in enumerate(pages, 1)
+                   if page.source_kind == "SCAN" and not cls.can_crop(page)]
+        if invalid:
+            raise ValueError("Revise a marcação das páginas digitalizadas: " + ", ".join(invalid))
         output = Path(output).expanduser().absolute()
         if output.suffix.lower() != ".pdf":
             raise ValueError("O arquivo de saída deve possuir extensão PDF.")

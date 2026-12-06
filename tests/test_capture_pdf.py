@@ -64,6 +64,24 @@ def test_workspace_reorders_abcd_to_dabc_and_materializes_that_order(tmp_path: P
     assert [page.extract_text().strip() for page in reader.pages] == ["D", "A", "B", "C"]
 
 
+def test_unmarked_scanned_page_blocks_pdf_creation(tmp_path: Path):
+    import pytest
+    page = CapturePdfService.page_from_scan(Image.new("RGB", (100, 150), "white"))
+    output = tmp_path / "blocked.pdf"
+    with pytest.raises(ValueError, match="marcação"):
+        CapturePdfService.materialize([page], output)
+    assert not output.exists()
+
+
+def test_color_detection_preserves_original_pixels():
+    from app.services.scan_service import ScanService
+    neutral = Image.new("RGB", (80, 80), "white")
+    colored = Image.new("RGB", (80, 80), "red")
+    assert ScanService.describe_color(neutral).startswith("Tons neutros")
+    assert ScanService.describe_color(colored) == "Colorido"
+    assert colored.getpixel((0, 0)) == (255, 0, 0)
+
+
 def test_rotation_is_persisted_in_generated_pdf(tmp_path: Path):
     source = make_pdf(tmp_path / "source.pdf", ["ROTATE"])
     state = CapturePdfWorkspace(pages=CapturePdfService.pages_from_pdf(source), current_page=0)
@@ -87,7 +105,12 @@ def test_import_image_open_and_add_pdf_then_extract(tmp_path: Path):
 def test_capture_view_exposes_single_workspace_actions_and_drag_state():
     application = app(); view = CapturePdfView()
     assert view.btn_scan.text() == "Iniciar Digitalização"
-    assert view.btn_ged.text() == "Adicionar ao SmartFile..."
+    assert view.btn_ged.text() == "Adicionar ao GED..."
+    assert view.scan_panel.isHidden()
+    view.btn_advanced.setChecked(True)
+    assert not view.scan_panel.isHidden()
+    view.btn_advanced.setChecked(False)
+    assert view.scan_panel.isHidden()
     assert view.page_list.dragDropMode().name == "InternalMove"
     assert view.page_list.selectionMode().name == "ExtendedSelection"
     view.set_devices(["Scanner Fake"])
@@ -280,5 +303,9 @@ def test_save_waits_for_detection_including_shortcut_calls(tmp_path,monkeypatch)
     controller.on_add_to_ged()
     assert len(notices)==4 and not target.exists()
     controller._geometry_finished(pending)
+    assert not controller.view.btn_save.isEnabled()
+    from app.services.document_geometry_service import DocumentGeometryService
+    page.geometry = DocumentGeometryService.from_corners(page.image.size, DocumentGeometryService.FULL)
+    controller._update_view_state()
     assert controller.view.btn_save.isEnabled()
     controller.shutdown()
