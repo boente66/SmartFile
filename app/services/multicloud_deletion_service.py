@@ -32,7 +32,11 @@ class MulticloudDeletionService:
         jobs = []
         with self.database.transaction() as conn:
             for node_id in ids:
-                node = conn.execute('''SELECT n.*,m.collection_key FROM remote_catalog_nodes n
+                node = conn.execute('''SELECT n.*,m.collection_key,
+                    (SELECT l.document_uuid FROM document_cloud_links l WHERE l.organization_id=n.organization_id
+                     AND l.cloud_account_id=n.cloud_account_id AND l.provider=n.provider
+                     AND l.remote_id=n.remote_id AND l.status='VERIFIED' LIMIT 1) AS linked_document_uuid
+                    FROM remote_catalog_nodes n
                     JOIN remote_mounts m ON m.id=n.mount_id AND m.organization_id=n.organization_id
                     WHERE n.id=? AND n.organization_id=? AND n.status='ACTIVE' AND n.node_type='FILE' ''',
                     (node_id, org)).fetchone()
@@ -75,6 +79,13 @@ class MulticloudDeletionService:
                 except CloudResourceNotFoundError:
                     self._complete(job)
                     return
+                # A presença não prova que a versão atual seja a mesma que o
+                # usuário autorizou excluir. Não repita uma exclusão incerta.
+                self._fail(job, 'ERROR', RuntimeError(
+                    'Resultado da exclusão incerto: a réplica ainda existe. '
+                    'Verifique sua versão e solicite nova autorização.'
+                ))
+                return
             try:
                 provider.delete(job['remote_id'])
             except CloudResourceNotFoundError:
@@ -119,8 +130,11 @@ class MulticloudDeletionService:
         return self.database.fetch_all("""SELECT a.id, a.provider, a.display_name, a.status,
             SUM(CASE WHEN j.status IN ('PENDING','RUNNING','RETRY','UNCERTAIN') THEN 1 ELSE 0 END) AS pending,
             SUM(CASE WHEN j.status='ERROR' THEN 1 ELSE 0 END) AS errors,
-            MAX(CASE WHEN j.status='COMPLETED' THEN j.updated_at END) AS last_success
-            FROM cloud_accounts a LEFT JOIN sync_jobs j ON j.organization_id=a.organization_id
+            MAX(CASE WHEN j.status='COMPLETED' THEN j.updated_at END) AS last_success,
+            MAX(s.last_success) AS last_sync
+            FROM cloud_accounts a LEFT JOIN cloud_account_sync_state s
+                ON s.organization_id=a.organization_id AND s.cloud_account_id=a.id
+            LEFT JOIN sync_jobs j ON j.organization_id=a.organization_id
                 AND j.cloud_account_id=a.id AND j.operation='DELETE_REPLICA'
             WHERE a.organization_id=? GROUP BY a.id ORDER BY a.provider,a.id""", (org,))
 

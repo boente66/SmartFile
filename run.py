@@ -116,6 +116,8 @@ def main():
         result = recover_restore(AppPaths().data_dir)
         if result:
             QMessageBox.information(None, "Restauração", "Restauração concluída." if result == "committed" else "Uma restauração interrompida foi revertida.")
+        from app.services.document_cloud_identity_service import cleanup_abandoned_identity_files
+        cleanup_abandoned_identity_files(AppPaths().temp)
         database = Database()
         controller = AuthController(app, database)
         controller.start()

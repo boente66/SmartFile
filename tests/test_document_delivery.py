@@ -155,7 +155,7 @@ def test_existing_request_cannot_be_replayed_from_another_installation():
 def test_current_schema_and_instance_uuid_survives_ip_change(tmp_path: Path, monkeypatch):
     database, context, _documents, _worker, _membership = _installation(tmp_path)
     version = database.connect().execute("PRAGMA user_version").fetchone()[0]
-    assert version == CURRENT_SCHEMA_VERSION == 25
+    assert version == CURRENT_SCHEMA_VERSION == 27
     service = DocumentDeliveryService(database, context)
     monkeypatch.setattr(service.instances, "current_ip", lambda: "192.168.1.10")
     first = service.instances.local(context.active_organization.id)
@@ -262,7 +262,7 @@ def test_migration_17_preserves_legacy_requests(tmp_path: Path):
     assert row["title"] == "Documento legado"
     from uuid import UUID
     assert str(UUID(row["request_uuid"])) == row["request_uuid"]
-    assert migrated.connect().execute("PRAGMA user_version").fetchone()[0] == 25
+    assert migrated.connect().execute("PRAGMA user_version").fetchone()[0] == 27
 
 
 def test_migration_19_adds_receipts_without_losing_deliveries(tmp_path: Path):
@@ -285,7 +285,7 @@ def test_migration_19_adds_receipts_without_losing_deliveries(tmp_path: Path):
 
     migrated = Database(str(tmp_path / "smartfile.db"))
 
-    assert migrated.fetch_one("PRAGMA user_version")[0] == 25
+    assert migrated.fetch_one("PRAGMA user_version")[0] == 27
     assert migrated.fetch_one(
         "SELECT protocol_number FROM document_deliveries WHERE id=?", (delivery.id,)
     )["protocol_number"] == delivery.protocol_number

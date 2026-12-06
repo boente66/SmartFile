@@ -97,6 +97,8 @@ class CloudSyncService:
                 job.id, job.document_id,
             )
             raise ValueError(message)
+        if job.cloud_account_id is not None:
+            return self._process_linked_replica(job, document, organization_id)
         try:
             settings = self.manager.settings(organization_id)
             if (
@@ -225,6 +227,52 @@ class CloudSyncService:
             raise
         return job
 
+    def _process_linked_replica(self, job, document, organization_id):
+        """Execute a job against its explicitly linked account, not cloud settings."""
+        try:
+            if job.organization_id != organization_id:
+                raise PermissionError('Trabalho pertence a outra organização.')
+            link = self.database.fetch_one('''SELECT l.* FROM document_cloud_links l JOIN cloud_accounts a
+                ON a.id=l.cloud_account_id AND a.organization_id=l.organization_id AND a.provider=l.provider
+                WHERE l.organization_id=? AND l.document_id=? AND l.document_uuid=? AND l.cloud_account_id=?
+                AND l.mount_id=? AND l.remote_id=? AND l.provider=? AND l.status='VERIFIED' ''',
+                (organization_id,document.id,document.public_uuid,job.cloud_account_id,
+                 job.mount_id,job.remote_id,job.provider))
+            if link is None or self._is_deleted_replica(organization_id,job.cloud_account_id,job.provider,job.remote_id):
+                raise CloudConflictError('Réplica indisponível ou com exclusão registrada.')
+            if job.operation != CloudOperation.RENAME:
+                raise CloudConflictError('Operação por réplica ainda não suportada com segurança.')
+            provider = self.manager.provider_for_account(organization_id,job.cloud_account_id,permission='cloud.sync')
+            before = provider.get_metadata(job.remote_id)
+            if not link['remote_version'] or (before.version or before.modified_at) != link['remote_version']:
+                raise CloudConflictError('A versão remota da réplica foi alterada.')
+            if hasattr(provider,'rename_if_version'):
+                result=provider.rename_if_version(job.remote_id,document.name,link['remote_version'])
+            else:
+                result=provider.rename(job.remote_id,document.name)
+            after=provider.get_metadata(job.remote_id)
+            if after.name != document.name or not (after.version or after.modified_at):
+                raise CloudConflictError('Não foi possível confirmar a renomeação remota.')
+            if result.version and after.version and result.version != after.version:
+                raise CloudConflictError('A réplica mudou após a renomeação.')
+            with self.database.transaction() as conn:
+                conn.execute('''UPDATE document_cloud_links SET remote_version=?,verified_at=?
+                    WHERE id=? AND organization_id=?''',
+                    (after.version or after.modified_at,self._now(),link['id'],organization_id))
+                conn.execute('''UPDATE remote_catalog_nodes SET name=?,version=?,modified_at=?
+                    WHERE organization_id=? AND mount_id=? AND cloud_account_id=? AND remote_id=?''',
+                    (after.name,after.version,after.modified_at,organization_id,job.mount_id,job.cloud_account_id,job.remote_id))
+                self.audit.record('CLOUD_RENAME_REPLICA',organization_id=organization_id,
+                    actor=self._job_actor(job.id,organization_id),target_type='document',target_id=document.id,
+                    document=document,details={'provider':job.provider,'account_id':job.cloud_account_id,
+                                               'remote_id':job.remote_id})
+                self.queue.complete(job.id)
+            return job
+        except Exception as exc:
+            self.database.execute_query("UPDATE sync_jobs SET status='ERROR',last_error=?,updated_at=? WHERE id=?",
+                                        (str(exc)[:500],self._now(),job.id))
+            raise
+
     def sync_changes(
         self,
         organization_id: int,
@@ -262,6 +310,26 @@ class CloudSyncService:
         )
         self.audit.record("CLOUD_SYNC_COMPLETED",organization_id=organization_id,target_type="organization",target_id=organization_id,details={"changes":len(changes)})
         return len(changes)
+
+    def begin_account_sync(self, organization_id):
+        settings = self.manager.settings(organization_id)
+        return settings.cloud_account_id
+
+    def finish_account_sync(self, organization_id, account_id):
+        if account_id is None:
+            return
+        settings = self.manager.settings(organization_id)
+        if settings.cloud_account_id != account_id:
+            raise CloudConflictError('A conta ativa mudou durante a sincronização.')
+        unresolved = self.database.fetch_one('''SELECT 1 FROM sync_jobs j JOIN documents d ON d.id=j.document_id
+            WHERE d.organization_id=? AND j.provider=? AND j.status IN ('PENDING','RETRY','RUNNING','ERROR') LIMIT 1''',
+            (organization_id, settings.sync_mode))
+        if unresolved:
+            return
+        self.database.execute_query("""INSERT INTO cloud_account_sync_state
+            (organization_id,cloud_account_id,last_success) VALUES(?,?,?)
+            ON CONFLICT(organization_id,cloud_account_id) DO UPDATE SET last_success=excluded.last_success""",
+            (organization_id, account_id, self._now()))
 
     def mark_pending_documents_failed(
         self, organization_id: int, error: str,

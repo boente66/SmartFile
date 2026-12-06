@@ -96,6 +96,15 @@ class OneDriveProvider(CloudProvider):
         data, _ = self._json_request("PATCH", f"{self.GRAPH}/me/drive/items/{quote(remote_id)}", {"name": new_name})
         return self._metadata(data)
 
+    def rename_if_version(self, remote_id: str, new_name: str, expected_version: str) -> RemoteMetadata:
+        if not expected_version:
+            raise ValueError("A versão remota é obrigatória para renomeação condicional.")
+        headers = self._authorized()
+        headers['If-Match'] = expected_version
+        data, _ = self._json_request("PATCH", f"{self.GRAPH}/me/drive/items/{quote(remote_id)}",
+                                     {"name": new_name}, headers=headers)
+        return self._metadata(data)
+
     def move(self, remote_id: str, parent_id: str) -> RemoteMetadata:
         data, _ = self._json_request(
             "PATCH", f"{self.GRAPH}/me/drive/items/{quote(remote_id)}", {"parentReference": {"id": parent_id}}

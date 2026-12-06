@@ -32,6 +32,22 @@ from app.workers.cloud_sync_worker import CloudSyncWorker
 from app.workers.cloud_upload_worker import CloudUploadWorker
 
 
+def test_onedrive_conditional_rename_sends_exact_version_and_reports_conflict():
+    from app.cloud.cloud_provider import CloudConflictError
+    calls = []
+    def transport(method, url, headers, body):
+        calls.append((method, headers, body))
+        return 412, {}, b'{}'
+    provider = OneDriveProvider('token', transport)
+    with pytest.raises(CloudConflictError):
+        provider.rename_if_version('item', 'novo.pdf', '"etag-original"')
+    assert calls[0][0] == 'PATCH'
+    assert calls[0][1]['If-Match'] == '"etag-original"'
+    with pytest.raises(ValueError):
+        provider.rename_if_version('item', 'novo.pdf', '')
+    assert len(calls) == 1
+
+
 class FakeProvider(CloudProvider):
     def __init__(self, offline=False):
         super().__init__("fake-token")

@@ -500,6 +500,7 @@ CREATE TABLE IF NOT EXISTS cloud_deletion_tombstones (
     remote_id TEXT NOT NULL,
     collection_key TEXT NOT NULL,
     logical_path TEXT NOT NULL,
+    document_uuid TEXT,
     status TEXT NOT NULL DEFAULT 'PENDING',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -806,3 +807,36 @@ CREATE TRIGGER IF NOT EXISTS validation_revocation_immutable BEFORE UPDATE ON va
 WHEN OLD.status='REVOKED' AND (NEW.revoked_at IS NOT OLD.revoked_at OR
  NEW.revoked_by_user_id IS NOT OLD.revoked_by_user_id OR NEW.revocation_reason IS NOT OLD.revocation_reason)
 BEGIN SELECT RAISE(ABORT,'Revocation evidence is immutable'); END;
+
+-- Vínculos verificados por conteúdo, preservados independentemente do catálogo derivado.
+CREATE TABLE IF NOT EXISTS document_cloud_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+    document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+    cloud_account_id INTEGER NOT NULL, provider TEXT NOT NULL, mount_id INTEGER NOT NULL,
+    remote_id TEXT NOT NULL, verified_sha256 TEXT NOT NULL, remote_version TEXT,
+    verified_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'VERIFIED',
+    UNIQUE(organization_id,cloud_account_id,provider,remote_id),
+    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cloud_account_sync_state (
+    organization_id INTEGER NOT NULL, cloud_account_id INTEGER NOT NULL,
+    last_success TEXT, PRIMARY KEY(organization_id,cloud_account_id)
+);
+
+CREATE TABLE IF NOT EXISTS document_sync_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, event_uuid TEXT NOT NULL UNIQUE,
+    organization_id INTEGER NOT NULL, document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+    actor_json TEXT NOT NULL, operation TEXT NOT NULL, previous_state_json TEXT NOT NULL,
+    requested_change_json TEXT NOT NULL, expected_version TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING', created_at TEXT NOT NULL,
+    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_document_sync_events_active
+    ON document_sync_events(organization_id,document_id)
+    WHERE status IN ('PENDING','RUNNING','SUSPENDED','CONFLICT');
+CREATE TABLE IF NOT EXISTS document_sync_event_jobs (
+    event_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE,
+    PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
+    FOREIGN KEY(job_id) REFERENCES sync_jobs(id)
+);

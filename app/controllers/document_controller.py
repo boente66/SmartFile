@@ -316,6 +316,8 @@ class DocumentController:
     def on_document_selected(self, document_id: int):
         document = self.service.get_document(document_id)
         self.view.show_document_details(document)
+        if document is not None:
+            self.view.details.set_replicas(self.service.document_replicas(document_id))
 
     def on_folder_selected(self, folder_id):
         self._current_folder_id = int(folder_id) if folder_id is not None else None
@@ -838,7 +840,7 @@ class DocumentController:
         try:
             if self.session_context:
                 self.session_context.require_permission("document.update")
-            renamed = self.service.rename_document(document_id, name)
+            renamed = self.service.rename_document(document_id, name, expected_updated_at=document.updated_at)
             self._refresh_documents(); self.view.set_status(f"Documento renomeado: {renamed.name}")
             self._auto_sync()
         except Exception as exc:

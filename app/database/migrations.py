@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 25
+CURRENT_SCHEMA_VERSION = 27
 GIB = 1024 ** 3
 
 
@@ -1650,6 +1650,38 @@ def _upgrade_multicloud_operations_v25(connection):
         UNIQUE(organization_id,cloud_account_id,provider,mount_id,remote_id))""")
 
 
+
+def _upgrade_document_cloud_links_v26(connection):
+    if 'document_uuid' not in _columns(connection, 'cloud_deletion_tombstones'):
+        connection.execute('ALTER TABLE cloud_deletion_tombstones ADD COLUMN document_uuid TEXT')
+    connection.execute('''CREATE TABLE IF NOT EXISTS cloud_account_sync_state (
+        organization_id INTEGER NOT NULL, cloud_account_id INTEGER NOT NULL,
+        last_success TEXT, PRIMARY KEY(organization_id,cloud_account_id))''')
+    connection.execute("""CREATE TABLE IF NOT EXISTS document_cloud_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+        document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+        cloud_account_id INTEGER NOT NULL, provider TEXT NOT NULL, mount_id INTEGER NOT NULL,
+        remote_id TEXT NOT NULL, verified_sha256 TEXT NOT NULL, remote_version TEXT,
+        verified_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'VERIFIED',
+        UNIQUE(organization_id,cloud_account_id,provider,remote_id),
+            FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE)""")
+
+def _upgrade_document_events_v27(connection):
+    connection.execute('''CREATE TABLE IF NOT EXISTS document_sync_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, event_uuid TEXT NOT NULL UNIQUE,
+        organization_id INTEGER NOT NULL, document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+        actor_json TEXT NOT NULL, operation TEXT NOT NULL, previous_state_json TEXT NOT NULL,
+        requested_change_json TEXT NOT NULL, expected_version TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING', created_at TEXT NOT NULL,
+        FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT)''')
+    connection.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_document_sync_events_active
+        ON document_sync_events(organization_id,document_id)
+        WHERE status IN ('PENDING','RUNNING','SUSPENDED','CONFLICT')''')
+    connection.execute('''CREATE TABLE IF NOT EXISTS document_sync_event_jobs (
+        event_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE,
+        PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
+        FOREIGN KEY(job_id) REFERENCES sync_jobs(id))''')
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1698,6 +1730,14 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 _upgrade_multicloud_operations_v25(connection)
+            if current < 26:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                _upgrade_document_cloud_links_v26(connection)
+            if current < 27:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                _upgrade_document_events_v27(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )
