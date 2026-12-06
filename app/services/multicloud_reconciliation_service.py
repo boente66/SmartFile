@@ -43,7 +43,16 @@ class MulticloudReconciliationService:
                 continue
             for target in mounts:
                 if target.id in present or not replicas or obj.object_type!="FILE":continue
+                # An explicit deletion must never be undone by automatic replication.
+                if self.database.fetch_one("""SELECT 1 FROM cloud_deletion_tombstones
+                    WHERE organization_id=? AND mount_id=? AND collection_key=? AND logical_path=?""",
+                    (organization_id,target.id,collection_key,obj.logical_path)):
+                    continue
                 source=replicas[0]
+                if self.database.fetch_one("""SELECT 1 FROM cloud_deletion_tombstones
+                    WHERE organization_id=? AND cloud_account_id=? AND mount_id=? AND remote_id=?""",
+                    (organization_id,source.cloud_account_id,source.mount_id,source.remote_id)):
+                    continue
                 source_detail=self.plans.replica_detail(source.id,organization_id)
                 if source_detail is None or str(source_detail["mime_type"] or "").startswith(
                     "application/vnd.google-apps."
@@ -121,6 +130,12 @@ class MulticloudReconciliationService:
         source=self.plans.replica_detail(action.source_replica_id,organization_id)
         target=self.mounts.find(action.target_mount_id,organization_id)
         if source is None or target is None:raise ReplicaConflictError("Origem ou destino não existe mais.")
+        if self.database.fetch_one("""SELECT 1 FROM cloud_deletion_tombstones
+            WHERE organization_id=? AND ((mount_id=? AND cloud_account_id=? AND remote_id=?)
+            OR (mount_id=? AND collection_key=? AND logical_path=?))""",
+            (organization_id,source['mount_id'],source['cloud_account_id'],source['remote_id'],
+             target.id,target.collection_key,source['logical_path'])):
+            raise ReplicaConflictError("Existe uma exclusão registrada para a origem ou destino.")
         source_provider=self.cloud_manager.provider_for_account(
             organization_id,int(source["cloud_account_id"]),permission="cloud.sync"
         );target_provider=self.cloud_manager.provider_for_account(

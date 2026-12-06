@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QObject, QTimer, pyqtSlot
+from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
 
 from app.controllers.convert_controller import ConvertController
@@ -35,6 +35,10 @@ from app.workers.cloud_folder_worker import CloudFolderMappingWorker
 from app.controllers.remote_mount_controller import RemoteMountController
 
 logger = logging.getLogger(__name__)
+
+
+class _CloudQueueNotifier(QObject):
+    queued = pyqtSignal()
 
 
 class _DocumentFileCallbacks(QObject):
@@ -107,6 +111,10 @@ class DocumentController:
         self._retry_sync_after_reauthentication: tuple[str, int] | None = None
         self._copied_document_id = None
         self._import_worker = None
+        self._sync_requested_while_running = False
+        self._cloud_notifier = _CloudQueueNotifier(self.view)
+        self._cloud_notifier.queued.connect(self._request_queued_sync, Qt.ConnectionType.QueuedConnection)
+        self.service.cloud_sync_service.queue.on_queued = self._cloud_notifier.queued.emit
         self._cloud_timer = QTimer(self.view)
         self._cloud_timer.setInterval(60_000)
         self._cloud_timer.timeout.connect(self._auto_sync)
@@ -788,6 +796,9 @@ class DocumentController:
         worker_key = self._cloud_worker_key(worker.organization_id)
         if self._active_cloud_workers.get(worker_key) is worker:
             self._active_cloud_workers.pop(worker_key, None)
+        if self._sync_requested_while_running and not getattr(self, '_closing', False):
+            self._sync_requested_while_running = False
+            QTimer.singleShot(0, self._auto_sync)
         logger.info(
             "cloud.sync.ui.worker_cleanup organization_id=%s",
             worker.organization_id,
@@ -882,7 +893,15 @@ class DocumentController:
         except Exception as exc:
             QMessageBox.warning(self.view, "Armazenamento", str(exc))
 
+    def _request_queued_sync(self):
+        if getattr(self, '_closing', False): return
+        if self._cloud_worker is not None:
+            self._sync_requested_while_running = True
+        else:
+            self._auto_sync()
+
     def _auto_sync(self):
+        if getattr(self, '_closing', False): return
         settings = self.service.cloud_manager.settings(self.service.active_organization_id)
         if (
             settings.sync_mode != "LOCAL"
@@ -1120,6 +1139,7 @@ class DocumentController:
             self._import_worker.requestInterruption()
             self._import_worker.wait(5000)
         self._cloud_timer.stop()
+        self.service.cloud_sync_service.queue.on_queued = None
         if self.remote_mount_controller is not None:
             self.remote_mount_controller.shutdown()
         for worker in tuple(self._cloud_quota_workers):

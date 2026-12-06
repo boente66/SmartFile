@@ -476,7 +476,7 @@ FROM organizations o JOIN storage_plans p ON p.code='PERSONAL_10GB';
 
 CREATE TABLE IF NOT EXISTS sync_jobs (
     actor_json TEXT,    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    document_id INTEGER NOT NULL,
+    document_id INTEGER,
     operation TEXT NOT NULL,
     provider TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'PENDING',
@@ -484,7 +484,26 @@ CREATE TABLE IF NOT EXISTS sync_jobs (
     last_error TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    organization_id INTEGER,
+    cloud_account_id INTEGER,
+    mount_id INTEGER,
+    remote_id TEXT,
+    next_attempt_at TEXT,
     FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS cloud_deletion_tombstones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organization_id INTEGER NOT NULL,
+    cloud_account_id INTEGER NOT NULL,
+    provider TEXT NOT NULL,
+    mount_id INTEGER NOT NULL,
+    remote_id TEXT NOT NULL,
+    collection_key TEXT NOT NULL,
+    logical_path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(organization_id, cloud_account_id, provider, mount_id, remote_id)
 );
 
 INSERT OR IGNORE INTO cloud_settings (organization_id, sync_mode, paused)

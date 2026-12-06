@@ -8,6 +8,8 @@ from app.ui.icon_provider import IconProvider
 class RemoteWorkspaceDialog(QDialog):
     add_requested=pyqtSignal();scan_requested=pyqtSignal(int);unmount_requested=pyqtSignal(int)
     reconcile_requested=pyqtSignal(str)
+    delete_requested=pyqtSignal()
+    retry_deletions_requested=pyqtSignal()
     def __init__(self,mounts,parent=None):
         super().__init__(parent);self.setWindowTitle("Acervo remoto multicloud");self.resize(700,480)
         layout=QVBoxLayout(self);layout.addWidget(QLabel(
@@ -23,11 +25,15 @@ class RemoteWorkspaceDialog(QDialog):
         self.scan=QPushButton("Atualizar espelho");IconProvider.apply(self.scan,"cloud_sync")
         self.reconcile=QPushButton("Comparar e planejar");IconProvider.apply(self.reconcile,"cloud_sync")
         self.unmount=QPushButton("Desmontar");IconProvider.apply(self.unmount,"action_trash")
+        self.delete=QPushButton("Excluir réplicas…")
+        self.retry=QPushButton("Repetir falhas")
         self.close=QPushButton("Fechar")
-        for button in (self.add,self.scan,self.reconcile,self.unmount):row.addWidget(button)
+        for button in (self.add,self.scan,self.reconcile,self.unmount,self.delete,self.retry):row.addWidget(button)
         row.addStretch();row.addWidget(self.close);layout.addLayout(row)
         self.add.clicked.connect(self.add_requested);self.scan.clicked.connect(self._scan)
         self.reconcile.clicked.connect(self._reconcile);self.unmount.clicked.connect(self._unmount)
+        self.delete.clicked.connect(self.delete_requested)
+        self.retry.clicked.connect(self.retry_deletions_requested)
         self.close.clicked.connect(self.accept)
     def selected(self):
         item=self.list.currentItem();return item.data(Qt.ItemDataRole.UserRole) if item else None

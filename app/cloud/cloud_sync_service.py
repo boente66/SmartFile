@@ -106,6 +106,9 @@ class CloudSyncService:
                 raise ValueError(
                     "O job de sincronização não pertence à conta ativa desta organização."
                 )
+            if document.remote_id and self._is_deleted_replica(
+                    document.organization_id, settings.cloud_account_id, job.provider, document.remote_id):
+                raise CloudConflictError("A réplica possui uma exclusão registrada e não pode ser sincronizada.")
             provider = self.manager.provider_for(document.organization_id)
             if provider is None:
                 raise CloudAuthenticationError(
@@ -151,9 +154,10 @@ class CloudSyncService:
                     document.remote_id, metadata.version or document.remote_version,
                     self._now(),
                 )
-            elif job.operation == CloudOperation.DELETE and document.remote_id:
-                provider.delete(document.remote_id)
-                self.documents.update_cloud_state(document.id, CloudSyncState.LOCAL_DELETED, job.provider)
+            elif job.operation == CloudOperation.DELETE:
+                raise CloudConflictError(
+                    "Exclusão remota legada não possui autorização por réplica; selecione o destino no acervo remoto."
+                )
             else:
                 raise ValueError(
                     f"Operação de sincronização não suportada: {job.operation}."
@@ -447,6 +451,9 @@ class CloudSyncService:
         for document in self.documents.find_all(organization_id):
             if not document.remote_id:
                 continue
+            settings = self.manager.settings(organization_id)
+            if self._is_deleted_replica(organization_id, settings.cloud_account_id, provider_name, document.remote_id):
+                continue
             desired_parent = remote_by_folder.get(document.folder_id, root_id)
             try:
                 metadata = provider.get_metadata(document.remote_id)
@@ -466,6 +473,11 @@ class CloudSyncService:
                 self._now(),
             )
 
+    def _is_deleted_replica(self, organization_id, account_id, provider, remote_id):
+        return self.database.fetch_one("""SELECT 1 FROM cloud_deletion_tombstones
+            WHERE organization_id=? AND cloud_account_id=? AND provider=? AND remote_id=? LIMIT 1""",
+            (organization_id, account_id, provider, remote_id)) is not None
+
     def _remove_deleted_remote_folders(
         self, provider, organization_id: int, provider_name: str, folders,
     ) -> None:
@@ -478,15 +490,7 @@ class CloudSyncService:
             )
             if mapping is None:
                 continue
-            if str(mapping.management_mode) == "ADOPTED":
-                self.folder_mappings.delete(
-                    organization_id, folder.id, provider_name
-                )
-                continue
-            try:
-                provider.delete(mapping.remote_id)
-            except CloudResourceNotFoundError:
-                pass
+            # A exclusão local da pasta não autoriza excluir a pasta remota.
             self.folder_mappings.delete(organization_id, folder.id, provider_name)
 
     def _remote_parent_id(

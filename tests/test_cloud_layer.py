@@ -473,6 +473,7 @@ def test_folder_rename_move_and_delete_are_reconciled(tmp_path: Path):
     assert documents.cloud_sync_service.folder_mappings.find(
         organization_id, child.id, "ONEDRIVE"
     ) is None
+    assert mapping.remote_id in provider.items  # Exclusão local não autoriza excluir a nuvem.
 
 
 def test_changing_cloud_account_resets_remote_structure_mapping(tmp_path: Path):

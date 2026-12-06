@@ -35,3 +35,18 @@ class MulticloudReconciliationWorker(QThread):
             cancelled=self.isInterruptionRequested,
         ))
         except Exception as exc:self.failed.emit(str(exc))
+
+
+class MulticloudDeletionWorker(QThread):
+    succeeded = pyqtSignal(int)
+    failed = pyqtSignal(str)
+
+    def __init__(self, service, organization_id, parent=None):
+        super().__init__(parent)
+        self.service, self.organization_id = service, organization_id
+
+    def run(self):
+        try:
+            self.succeeded.emit(self.service.process_due(self.organization_id))
+        except Exception as exc:
+            self.failed.emit(str(exc))
