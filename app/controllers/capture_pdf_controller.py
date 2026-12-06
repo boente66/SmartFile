@@ -293,9 +293,9 @@ class CapturePdfController:
             QMessageBox.information(self.view, "Enquadramento", "Aguarde a detecção de bordas e a atualização da prévia antes de salvar.")
             return
         if not self.state.pages:
-            QMessageBox.warning(self.view, "Salvar PDF", "Nenhuma página disponível.")
+            QMessageBox.warning(self.view, "Salvar como", "Nenhuma página disponível.")
             return
-        self._materialize_to(Path(path), self.state.pages, "Salvar PDF", reopen=True)
+        self._materialize_to(Path(path), self.state.pages, "Salvar como", reopen=True)
 
     def on_split_pdf(self, directory: str) -> None:
         if not self._allow_tools():return
@@ -354,19 +354,23 @@ class CapturePdfController:
                 progress(10, "Preparando páginas")
                 if cancelled():
                     raise InterruptedError
-                result = CapturePdfService.materialize(snapshot, output)
-                self.document_service.record_output(result,source_paths,
-                    action='SCAN' if source_type=='SCANNER' else 'CREATE',
-                    public_uuid=document_uuid,source_type=source_type)
-                progress(100, "PDF gerado")
-                return result
+                if output.suffix.lower() in {".jpg", ".jpeg"}:
+                    results = CapturePdfService.export_jpegs(snapshot, output)
+                else:
+                    results = [CapturePdfService.materialize(snapshot, output)]
+                for result in results:
+                    self.document_service.record_output(result,source_paths,
+                        action='SCAN' if source_type=='SCANNER' else 'CREATE',
+                        public_uuid=document_uuid,source_type=source_type)
+                progress(100, "Arquivo(s) gerado(s)")
+                return results
             finally:
                 CapturePdfService.close_pages(snapshot)
 
-        def succeeded(result: Path) -> None:
-            QMessageBox.information(self.view, title, f"PDF salvo com sucesso:\n{result}")
+        def succeeded(results: list[Path]) -> None:
+            QMessageBox.information(self.view, title, "Arquivo(s) salvo(s) com sucesso:\n" + "\n".join(str(result) for result in results))
             if reopen:
-                self.state.output_name = result.stem
+                self.state.output_name = output.stem
                 self.state.dirty = False
                 self._update_view_state()
 

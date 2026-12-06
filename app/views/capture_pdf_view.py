@@ -6,7 +6,7 @@ from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon, QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout,
-    QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QPushButton,
+    QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton,
     QScrollArea, QSizePolicy, QSplitter, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -266,7 +266,7 @@ class CapturePdfView(QWidget):
         self.count_label = QLabel("Páginas: 0")
         self.validation_label = QLabel("")
         layout.addWidget(self.document_label); layout.addStretch(); layout.addWidget(self.count_label); layout.addWidget(self.validation_label); layout.addSpacing(24)
-        self.btn_save = QPushButton("Salvar PDF..."); IconProvider.apply(self.btn_save, "pdf_save")
+        self.btn_save = QPushButton("Salvar como..."); IconProvider.apply(self.btn_save, "pdf_save")
         self.btn_save.clicked.connect(self._choose_save)
         self.btn_ged = QPushButton("Adicionar ao GED..."); self.btn_ged.setObjectName("capturePdfGed")
         IconProvider.apply(self.btn_ged, "import"); self.btn_ged.clicked.connect(self.add_to_ged_requested.emit)
@@ -388,8 +388,19 @@ class CapturePdfView(QWidget):
         if paths: self.add_pdfs_requested.emit(paths)
 
     def _choose_save(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Salvar PDF", "documento.pdf", "PDF (*.pdf)")
-        if path: self.save_requested.emit(path)
+        path, selected = QFileDialog.getSaveFileName(self, "Salvar como...", "documento.pdf", "Documento PDF (*.pdf);;Imagem JPEG (*.jpg)")
+        if not path:
+            return
+        suffix = ".jpg" if selected.startswith("Imagem JPEG") else ".pdf"
+        target = Path(path)
+        if target.suffix.lower() not in ({".jpg", ".jpeg"} if suffix == ".jpg" else {".pdf"}):
+            target = target.with_suffix(suffix) if target.suffix.lower() in {".pdf", ".jpg", ".jpeg"} else Path(str(target) + suffix)
+        count = self.page_list.count()
+        if suffix == ".jpg" and count > 1:
+            answer = QMessageBox.question(self, "Exportar imagens", f"Serão gerados {count} arquivos JPEG individuais numerados. Deseja continuar?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.save_requested.emit(str(target))
 
     def _choose_split_directory(self) -> None:
         if not self.page_list.count():

@@ -366,3 +366,50 @@ def test_save_waits_for_detection_including_shortcut_calls(tmp_path,monkeypatch)
     assert page.capture_confirmed
     assert controller.view.btn_save.isEnabled()
     controller.shutdown()
+
+
+def test_export_jpeg_uses_confirmed_crop_and_preserves_original(tmp_path):
+    from app.services.document_geometry_service import DocumentGeometryService
+    image = Image.new('RGB', (400, 300), 'white')
+    page = CapturePdfService.page_from_scan(image)
+    page.geometry = DocumentGeometryService.from_corners(
+        image.size, ((.1, .1), (.9, .1), (.9, .9), (.1, .9)),
+        confidence=.55, detection_status='MANUAL')
+    page.capture_confirmed = True
+    result = CapturePdfService.export_jpegs([page], tmp_path / 'capture.jpg')
+    with Image.open(result[0]) as exported:
+        assert exported.format == 'JPEG'
+        assert 300 <= exported.width <= 330
+        assert 230 <= exported.height <= 250
+    assert page.image.size == (400, 300)
+
+
+def test_jpeg_multiple_pages_pdf_render_and_invalid_scan(tmp_path):
+    import pytest
+    pages = CapturePdfService.pages_from_pdf(make_pdf(tmp_path / 'source.pdf', ['A', 'B']))
+    outputs = CapturePdfService.export_jpegs(pages, tmp_path / 'pages.jpg')
+    assert [path.name for path in outputs] == ['pages_001.jpg', 'pages_002.jpg']
+    with Image.open(outputs[0]) as image:
+        assert image.width > 900 and image.height > 1200
+    with pytest.raises(FileExistsError):
+        CapturePdfService.export_jpegs(pages, tmp_path / 'pages.jpg')
+    scan = CapturePdfService.page_from_scan(Image.new('RGB', (100, 100)))
+    with pytest.raises(ValueError, match='marcação'):
+        CapturePdfService.export_jpegs([pages[0], scan], tmp_path / 'invalid.jpg')
+    assert not (tmp_path / 'invalid_001.jpg').exists()
+
+
+def test_save_dialog_jpeg_warns_before_emitting(monkeypatch, tmp_path):
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+    app(); view = CapturePdfView()
+    view.page_list.addItems(['1', '2'])
+    emitted = []
+    view.save_requested.connect(emitted.append)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(tmp_path / 'doc.pdf'), 'Imagem JPEG (*.jpg)'))
+    monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.No)
+    view._choose_save()
+    assert not emitted
+    monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
+    view._choose_save()
+    assert emitted == [str(tmp_path / 'doc.jpg')]
+    view.close()

@@ -147,6 +147,45 @@ class CapturePdfService:
             writer.close()
 
     @classmethod
+    def export_jpegs(cls, pages: list[CapturePdfPage], output: Path) -> list[Path]:
+        """Exporta páginas validadas na resolução original; PDFs usam 300 DPI."""
+        import os
+
+        cls.validate_pages(pages)
+        output = Path(output).expanduser().absolute()
+        if output.suffix.lower() not in {".jpg", ".jpeg"}:
+            raise ValueError("O arquivo de saída deve possuir extensão JPEG.")
+        targets = ([output] if len(pages) == 1 else
+                   [output.with_name(f"{output.stem}_{index:03d}{output.suffix}")
+                    for index in range(1, len(pages) + 1)])
+        for target in targets:
+            if os.path.lexists(target):
+                raise FileExistsError(f"O arquivo de saída já existe: {target}")
+        for page, target in zip(pages, targets):
+            if page.source_kind == "PDF":
+                if page.source_path is None or page.source_page is None:
+                    raise ValueError("Página PDF sem origem válida.")
+                with fitz.open(page.source_path) as document:
+                    pixmap = document[page.source_page].get_pixmap(
+                        matrix=fitz.Matrix(300 / 72, 300 / 72).prerotate(page.rotation), alpha=False)
+                    image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+                dpi = (300, 300)
+            else:
+                image = cls._page_image(page)
+                if page.rotation:
+                    rotated = image.rotate(-page.rotation, expand=True)
+                    image.close()
+                    image = rotated
+                dpi = image.info.get("dpi")
+            try:
+                with atomic_output(target) as temporary:
+                    options = {"dpi": dpi} if isinstance(dpi, tuple) and len(dpi) == 2 else {}
+                    image.save(temporary, format="JPEG", quality=95, **options)
+            finally:
+                image.close()
+        return targets
+
+    @classmethod
     def render_pages(
         cls,
         pages: list[CapturePdfPage],
