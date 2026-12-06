@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 import sys
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -9,6 +9,7 @@ from app.system.app_paths import AppPaths
 from app.system.logging_config import configure_logging
 from app.system.resources import resource_path
 from app.version import __version__
+from app.system.installation_lock import InstallationInUseError, InstallationLock
 
 
 # load stylesheet if present
@@ -101,10 +102,41 @@ def main():
     _configure_application_identity(app)
     _load_stylesheet(app)
 
-    database = Database()
-    controller = AuthController(app, database)
-    controller.start()
-    sys.exit(app.exec())
+    # A trava permanece ativa até o encerramento do processo, inclusive durante
+    # a finalização dos workers. A presença do arquivo não indica propriedade.
+    global installation_lock
+    installation_lock = InstallationLock(AppPaths().data_dir)
+    try:
+        installation_lock.acquire()
+    except InstallationInUseError as exc:
+        QMessageBox.warning(None, "SmartFile já está em execução", str(exc))
+        raise SystemExit(1)
+    from app.system.restore_transaction import recover_restore
+    try:
+        result = recover_restore(AppPaths().data_dir)
+        if result:
+            QMessageBox.information(None, "Restauração", "Restauração concluída." if result == "committed" else "Uma restauração interrompida foi revertida.")
+        database = Database()
+        controller = AuthController(app, database)
+        controller.start()
+        exit_code = app.exec()
+        # Não liberar a instalação enquanto um QThread ainda puder acessar dados.
+        import gc
+        from PyQt6.QtCore import QThread
+        for obj in gc.get_objects():
+            try:
+                if isinstance(obj, QThread) and obj is not QThread.currentThread() and obj.isRunning():
+                    obj.requestInterruption()
+                    obj.wait()
+            except RuntimeError:
+                pass  # wrapper Qt já destruído
+        database.close()
+    except Exception as exc:
+        QMessageBox.critical(None, "Erro na inicialização", str(exc))
+        exit_code = 1
+    # O descritor permanece aberto até o processo terminar; assim até threads
+    # Python remanescentes impedem outra instância de acessar a instalação.
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

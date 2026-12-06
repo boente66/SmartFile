@@ -89,7 +89,7 @@ def test_non_business_hides_delivery_route_and_service_rejects_it(tmp_path):
     sidebar.close();assert app is not None
 
 
-def test_mount_and_scan_are_metadata_only_and_merge_verified_replicas(tmp_path):
+def test_mount_and_scan_are_metadata_only_and_group_candidate_replicas(tmp_path):
     database,context,accounts,ids=setup_personal(tmp_path)
     providers={
         ids[0]:FakeProvider("Arquivo A",{"root-a":[file("a1","prova.pdf","sha")]}),
@@ -104,13 +104,13 @@ def test_mount_and_scan_are_metadata_only_and_merge_verified_replicas(tmp_path):
     after=database.fetch_one("SELECT COUNT(*) total FROM documents")["total"]
     logical=service.logical.objects(context.active_organization.id,"estudos")
     assert before==after==0
-    assert len(logical)==1 and logical[0].identity_state=="VERIFIED_MATCH"
+    assert len(logical)==1 and logical[0].identity_state=="CANDIDATE_MATCH"
     assert providers[ids[0]].writes==providers[ids[1]].writes==[]
     assert service.unmount(context.active_organization.id,first.id)
     assert providers[ids[0]].writes==[]
 
 
-def test_same_name_with_different_hash_is_diverged(tmp_path):
+def test_cross_provider_hashes_remain_unverified(tmp_path):
     database,context,accounts,ids=setup_personal(tmp_path)
     providers={ids[0]:FakeProvider("A",{"a":[file("a1","igual.pdf","one")]}),
                ids[1]:FakeProvider("B",{"b":[file("b1","igual.pdf","two")]})}
@@ -118,7 +118,7 @@ def test_same_name_with_different_hash_is_diverged(tmp_path):
     for account_id,provider,root in ((ids[0],"ONEDRIVE","a"),(ids[1],"GOOGLE_DRIVE","b")):
         mount=service.mount(context.active_organization.id,account_id,provider,root,root,root,collection_key="c")
         service.scan(context.active_organization.id,mount.id)
-    assert service.logical.objects(context.active_organization.id,"c")[0].identity_state=="DIVERGED"
+    assert service.logical.objects(context.active_organization.id,"c")[0].identity_state=="CANDIDATE_MATCH"
 
 
 def test_plan_never_executes_before_explicit_authorization(tmp_path):
@@ -147,3 +147,34 @@ def test_schema_21_upgrades_without_reapplying_cloud_migration(tmp_path):
     migrated=Database(str(path))
     assert migrated.fetch_one("PRAGMA user_version")[0]==24
     assert migrated.fetch_one("SELECT 1 FROM sqlite_master WHERE name='remote_mounts'")
+
+
+def test_provider_hashes_are_not_compared_across_clouds():
+    from types import SimpleNamespace
+    from app.repositories.multicloud_repository import LogicalCloudRepository
+    def node(provider, digest, kind='FILE', size=12):
+        return SimpleNamespace(provider=provider, provider_hash=digest, node_type=kind, size=size)
+    assert LogicalCloudRepository._identity([node('drive', 'abc'), node('dropbox', 'abc')]) == 'CANDIDATE_MATCH'
+    assert LogicalCloudRepository._identity([node('drive', 'abc'), node('dropbox', 'xyz')]) == 'CANDIDATE_MATCH'
+    assert LogicalCloudRepository._identity([node('drive', 'abc'), node('drive', 'xyz')]) == 'DIVERGED'
+    assert LogicalCloudRepository._identity([node('drive', 'abc'), node('drive', 'abc', kind='FOLDER')]) == 'DIVERGED'
+
+
+def test_plan_does_not_choose_between_unverified_replicas():
+    from types import SimpleNamespace
+    service = MulticloudReconciliationService.__new__(MulticloudReconciliationService)
+    service._require = lambda *_: None
+    service.mounts = SimpleNamespace(list_for_organization=lambda _: [
+        SimpleNamespace(id=1, collection_key='c', status='ACTIVE'),
+        SimpleNamespace(id=2, collection_key='c', status='ACTIVE'),
+        SimpleNamespace(id=3, collection_key='c', status='ACTIVE')])
+    service.logical = SimpleNamespace(
+        objects=lambda *_: [SimpleNamespace(id=10, identity_state='CANDIDATE_MATCH')],
+        replicas=lambda *_: [SimpleNamespace(mount_id=1), SimpleNamespace(mount_id=2)])
+    actions = []
+    service.plans = SimpleNamespace(
+        create_plan=lambda value: SimpleNamespace(id=9),
+        actions=lambda *_: actions,
+        add_action=actions.append)
+    _, result = service.build_plan(1, 'c')
+    assert result == []

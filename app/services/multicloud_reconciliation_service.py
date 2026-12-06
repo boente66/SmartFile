@@ -39,7 +39,7 @@ class MulticloudReconciliationService:
         for obj in self.logical.objects(organization_id,collection_key):
             replicas=self.logical.replicas(obj.id,organization_id)
             present={item.mount_id for item in replicas}
-            if obj.identity_state=="DIVERGED":
+            if obj.identity_state=="DIVERGED" or (len(replicas)>1 and obj.identity_state!="VERIFIED_MATCH"):
                 continue
             for target in mounts:
                 if target.id in present or not replicas or obj.object_type!="FILE":continue

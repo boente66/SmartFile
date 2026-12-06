@@ -1,0 +1,48 @@
+<div id="smartfile-mtls">
+  <div class="viz-controls">
+    <label class="form-label">Cenário
+      <select class="form-select" id="sf-scenario">
+        <option value="ok">Instalações autorizadas</option>
+        <option value="cert">Certificado inválido ou expirado</option>
+        <option value="uuid">UUID diferente do certificado</option>
+        <option value="revoked">Instalação revogada</option>
+        <option value="org">Organização diferente</option>
+        <option value="permission">Permissão insuficiente</option>
+      </select>
+    </label>
+  </div>
+  <div id="sf-steps" aria-live="polite"></div>
+  <p id="sf-result" aria-live="polite"></p>
+</div>
+<style>
+#smartfile-mtls {display:grid;gap:1rem;color:var(--foreground)}
+#smartfile-mtls #sf-steps {display:grid;gap:.4rem}
+#smartfile-mtls .step {display:flex;gap:.6rem;align-items:baseline}
+#smartfile-mtls .mark {min-width:1.5rem;font-weight:500}
+#smartfile-mtls .blocked {color:var(--destructive)}
+#smartfile-mtls .waiting {color:var(--muted-foreground)}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('smartfile-mtls');
+  const select = root.querySelector('#sf-scenario');
+  const steps = root.querySelector('#sf-steps');
+  const result = root.querySelector('#sf-result');
+  const labels = ['Canal TLS: certificados e nome do servidor', 'Identidade: UUID do certificado e cadastro', 'Cadastro: instalação ativa e não revogada', 'Organização autorizada', 'Permissão para a operação'];
+  const scenarios = {ok: -1, cert: 0, uuid: 1, revoked: 2, org: 3, permission: 4};
+  function render() {
+    const fail = scenarios[select.value];
+    steps.replaceChildren(...labels.map((label, i) => {
+      const row = document.createElement('div');
+      const status = fail < 0 || i < fail ? 'Aprovado' : i === fail ? 'Recusado' : 'Não executado';
+      row.className = 'step' + (status === 'Recusado' ? ' blocked' : status === 'Não executado' ? ' waiting' : '');
+      const mark = document.createElement('span'); mark.className = 'mark'; mark.textContent = status === 'Aprovado' ? '✓' : status === 'Recusado' ? '✕' : '—';
+      const text = document.createElement('span'); text.textContent = `${label}: ${status}`;
+      row.append(mark, text); return row;
+    }));
+    result.textContent = fail < 0 ? 'Resultado simulado: operação autorizada.' : 'Resultado simulado: operação bloqueada.';
+  }
+  select.addEventListener('change', render);
+  render();
+})();
+</script>
