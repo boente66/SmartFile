@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS organizations (
     updated_at TEXT NOT NULL,
     archived_at TEXT,
     template_code TEXT NOT NULL DEFAULT 'EMPTY',
+    usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL',
     profile_code TEXT NOT NULL DEFAULT 'EMPTY',
     storage_plan_code TEXT NOT NULL DEFAULT 'PERSONAL_10GB',
     is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),

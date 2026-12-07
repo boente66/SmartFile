@@ -26,4 +26,4 @@ class AccountMenu(QMenu):
         )
         self.backup_action.setVisible(context.is_system_admin())
         self.restore_action.setVisible(context.is_system_admin())
-        self.settings_action.setVisible(False)
+        self.settings_action.setVisible(context.is_authenticated())

@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 27
+CURRENT_SCHEMA_VERSION = 28
 GIB = 1024 ** 3
 
 
@@ -1738,6 +1738,10 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 _upgrade_document_events_v27(connection)
+            if current < 28:
+                if 'usage_type' not in _columns(connection, 'organizations'):
+                    connection.execute("ALTER TABLE organizations ADD COLUMN usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL'")
+                    connection.execute("UPDATE organizations SET usage_type='ORGANIZATION' WHERE profile_code='BUSINESS'")
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

@@ -15,6 +15,8 @@ from app.views.member_management_view import MemberManagementView
 from app.views.organization_dialog import OrganizationDialog
 from app.views.organization_management_view import OrganizationManagementView
 from app.views.profile_dialog import ProfileDialog
+from app.views.settings_center import SettingsCenter
+from app.services.organization_feature_service import OrganizationFeatureService
 from app.views.recovery_codes_dialog import RecoveryCodesDialog
 from app.workers.backup_worker import BackupWorker, RestorePreparationWorker
 from app.services.backup_encryption import MAGIC
@@ -27,6 +29,25 @@ class AccountController:
         self._restore_preparing=False; self._backup_worker=None; self.menu=AccountMenu(main_view); self.menu.profile_action.triggered.connect(self.edit_profile); self.menu.change_password_action.triggered.connect(self.change_password); self.menu.recovery_codes_action.triggered.connect(self.regenerate_recovery_codes); self.menu.manage_organizations_action.triggered.connect(self.manage_organizations); self.menu.members_action.triggered.connect(lambda:self.manage_members(self.auth.session_context.active_organization.id)); self.menu.sessions_action.triggered.connect(self.show_sessions); self.menu.provider_settings_action.triggered.connect(self.configure_provider); self.menu.backup_action.triggered.connect(self.create_backup); self.menu.delete_account_action.triggered.connect(self.delete_account); self.menu.logout_action.triggered.connect(self.logout_callback); self.menu.aboutToShow.connect(self.refresh); self.refresh()
 
         self.menu.restore_action.triggered.connect(self.inspect_backup)
+        self.menu.settings_action.triggered.connect(self.open_settings)
+
+    def open_settings(self):
+        context = self.auth.session_context
+        if not context.is_authenticated() or context.active_organization is None:
+            return
+        features = OrganizationFeatureService(self.auth.database, context).for_organization(context.active_organization)
+        settings = self.app_controller.organization_settings_controller
+        actions = {
+            'profile': self.edit_profile, 'password': self.change_password,
+            'recovery': self.regenerate_recovery_codes, 'sessions': self.show_sessions,
+            'members': lambda: self.manage_members(context.active_organization.id),
+            'provider': self.configure_provider, 'backup': self.create_backup,
+            'restore': self.inspect_backup,
+        }
+        if settings is not None:
+            actions['organization'] = settings.open_general_settings
+            actions['audit'] = settings.open_security_history
+        SettingsCenter(context, features, actions, self.main_view).exec()
 
     def inspect_backup(self):
         if self._backup_worker and self._backup_worker.isRunning():
