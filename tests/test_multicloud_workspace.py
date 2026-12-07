@@ -208,7 +208,7 @@ def test_schema_26_upgrade_creates_document_events(tmp_path):
     database.execute_query('PRAGMA user_version=26')
     database.close()
     upgraded=Database(str(path))
-    assert upgraded.fetch_one('PRAGMA user_version')[0]==27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     assert upgraded.fetch_one("SELECT 1 FROM sqlite_master WHERE name='document_sync_events'")
     assert upgraded.fetch_one("SELECT 1 FROM sqlite_master WHERE name='document_sync_event_jobs'")
 
@@ -696,7 +696,7 @@ def test_schema_25_migration_preserves_tombstones(tmp_path):
     conn.execute('PRAGMA user_version=25')
     database.close()
     upgraded=Database(str(tmp_path / 'smartfile.db'))
-    assert upgraded.fetch_one('PRAGMA user_version')[0]==27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     row=upgraded.fetch_one('SELECT remote_id,document_uuid FROM cloud_deletion_tombstones')
     assert row['remote_id']=='r' and row['document_uuid'] is None
     assert upgraded.fetch_all('PRAGMA foreign_key_check')==[]
