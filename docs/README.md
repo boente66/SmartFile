@@ -1,10 +1,10 @@
 # Documentação oficial — SmartFile 0.9.0-beta.10
 
-Atualizada em 13/10/2026. Schema 24.
+Cadastro da Fase 2 documentado nesta branch de desenvolvimento. Schema 28.
 
 ## Uso e instalação
 
-- [Manual do usuário](Manual_Usuario.md) · [PDF](Manual_Usuario.pdf).
+- [Manual do usuário atualizado](Manual_Usuario.md) · [PDF da versão anterior](Manual_Usuario.pdf).
 - [Notas da beta.10](RELEASE_NOTES_0.9.0-beta.10.md).
 - [Instalação Linux e dependências](BETA_LINUX.md).
 - [Guia de teste Windows](GUIA_TESTE_WINDOWS_BETA.md).

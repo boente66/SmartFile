@@ -1,12 +1,16 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 1.9 — SmartFile 0.9.0-beta.10
+**Versão do manual:** 2.0 — cadastro da Fase 2 em desenvolvimento
 
-**Atualizado em:** 13/10/2026
+**Atualizado em:** 07/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
 **Plataformas:** Linux e Windows
+
+> O cadastro da Fase 2 mostrado neste manual corresponde a alterações locais em
+> desenvolvimento. Ele ainda não faz parte da versão publicada beta.10 nem está
+> necessariamente incluído no código desta branch no GitHub.
 
 ## 1. Apresentação
 
@@ -40,62 +44,54 @@ e-mail, credenciais ou conteúdo documental.
 
 ## 3. Primeiro acesso
 
-Na tela de login, selecione **Criar conta**. O cadastro utiliza um assistente de
-quatro etapas. Em telas compactas, use a barra de rolagem vertical para alcançar
-todos os campos e mantenha os botões **Voltar** e **Continuar** para navegar. É
-possível retornar às etapas anteriores sem persistir dados parciais.
+Na tela de login, selecione **Criar conta**. O assistente tem quatro etapas:
+**Dados pessoais**, **Tipo de utilização**, **Configuração** e **Resumo**.
+Use **Voltar** e **Continuar** para navegar; o cadastro só é gravado ao confirmar
+**Criar conta**. As imagens abaixo usam dados fictícios e mostram a versão em
+desenvolvimento nesta branch.
 
 ### Etapa 1 — Dados pessoais
 
-1. Informe o **nome completo**.
-2. Escolha um **nome de usuário**. Use letras, números, ponto, hífen ou sublinhado.
-3. Informe e-mail e telefone se desejar; ambos são opcionais.
-4. Crie uma senha com pelo menos oito caracteres. Para maior segurança, combine
-   letras maiúsculas e minúsculas, números e caractere especial.
-5. Repita exatamente a senha no campo de confirmação.
-6. Se desejar, selecione um avatar. O avatar pode ser removido antes de continuar.
-7. Confira os indicadores de nome de usuário, força da senha e confirmação; depois
-   selecione **Continuar**.
+1. Informe nome completo e nome de usuário; o usuário aceita letras, números,
+   ponto, hífen e sublinhado.
+2. Informe e-mail e telefone se desejar. Os dois campos são opcionais.
+3. Crie uma senha de pelo menos oito caracteres e confirme-a. Combine letras,
+   números e símbolos para aumentar sua segurança.
+4. Opcionalmente, selecione um avatar. Confira os indicadores e escolha **Continuar**.
 
-![Etapa 1 do cadastro — dados pessoais](../assets/screenshots/smartfile-cadastro.png)
+![Etapa 1 — dados pessoais com informações fictícias](images/cadastro/dados-pessoais.png)
 
-### Etapa 2 — Organização
+### Etapa 2 — Tipo de utilização
 
-1. Defina o nome da organização. **Minha Organização** é a sugestão inicial e pode
-   ser alterada.
-2. Acrescente uma descrição opcional para identificar sua finalidade.
-3. Escolha o ícone e a cor. Se os campos inferiores não estiverem visíveis, use a
-   barra de rolagem à direita.
-4. Selecione **Continuar**.
+Escolha **Individual** para um espaço pessoal ou **Organização** para um ambiente
+institucional. A modalidade Individual também utiliza internamente a estrutura de
+organização do SmartFile. Selecione **Continuar**.
 
-A organização separa documentos, pastas, histórico, cotas e sincronização dos
-demais espaços de trabalho.
+![Etapa 2 — escolha entre Individual e Organização](images/cadastro/tipo-utilizacao.png)
 
-![Etapa 2 do cadastro — configuração da organização](../assets/screenshots/smartfile-cadastro-etapa-2-organizacao.png)
+### Etapa 3 — Configuração
 
-### Etapa 3 — Template e armazenamento
+1. Defina o nome do espaço pessoal ou da organização e, se desejar, uma descrição.
+2. Escolha o ícone e a cor de identificação.
+3. Selecione o **perfil de recursos**: Pessoal ou Estudante para Individual;
+   Empresarial para Organização.
+4. Escolha um **template de pastas**: Pessoal, Estudante, Empresarial ou
+   Começar vazio. O template determina apenas as pastas iniciais.
+5. Escolha o plano de armazenamento lógico e selecione **Continuar**.
 
-1. Escolha uma estrutura inicial: **Pessoal**, **Estudante**, **Empresarial** ou
-   **Começar vazio**.
-2. Confira a descrição de recursos apresentada em cada opção.
-3. Escolha o plano de armazenamento lógico adequado.
-4. Selecione **Continuar**.
+O perfil é independente do template. Por exemplo, uma organização pode selecionar
+**Empresarial** como perfil e **Começar vazio** como template, mantendo os
+recursos do perfil empresarial sem criar pastas iniciais.
 
-O template cria as pastas iniciais e sugere o perfil de recursos. O perfil e o
-plano poderão ser administrados posteriormente conforme as permissões do usuário.
+![Etapa 3 — organização de exemplo com perfil empresarial e template vazio](images/cadastro/configuracao.png)
 
-![Etapa 3 do cadastro — template e armazenamento](../assets/screenshots/smartfile-cadastro-etapa-3-template.png)
+### Etapa 4 — Resumo
 
-### Etapa 4 — Revisão e criação
+Confira o tipo de utilização, usuário, espaço, perfil, template, plano e pastas.
+Se necessário, use **Voltar** para corrigir os dados. Para finalizar, selecione
+**Criar conta**.
 
-1. Confira nome, username, organização, template, perfil, plano, papel inicial e
-   pastas que serão criadas.
-2. Se algo estiver incorreto, selecione **Voltar** e faça o ajuste.
-3. Quando os dados estiverem corretos, selecione **Criar conta**.
-
-Nenhum dado parcial é gravado antes da confirmação final.
-
-![Etapa 4 do cadastro — revisão dos dados](../assets/screenshots/smartfile-cadastro-etapa-4-resumo.png)
+![Etapa 4 — resumo do cadastro com dados fictícios](images/cadastro/resumo.png)
 
 ### Cadastro concluído e códigos de recuperação
 
@@ -111,9 +107,9 @@ manual, os valores foram intencionalmente ocultados por segurança.
 O primeiro usuário recebe o papel de proprietário (`OWNER`) da organização padrão
 e torna-se o administrador global da instalação. Administradores de uma organização
 não recebem automaticamente permissão para alterar a configuração OAuth global.
-O modelo escolhido cria as pastas iniciais. O perfil de recursos usa o mesmo
-nome inicial, mas é uma configuração separada: ele limita as capacidades que a
-organização poderá ativar e não substitui os papéis OWNER, ADMIN, EDITOR e VIEWER.
+O template escolhido cria as pastas iniciais. O perfil de recursos é escolhido
+separadamente e limita as capacidades disponíveis; ele não substitui os papéis
+OWNER, ADMIN, EDITOR e VIEWER.
 
 O modelo de pastas e o plano de armazenamento são conceitos separados. O SmartFile
 oferece planos lógicos de **10 GB**, **20 GB** e **60 GB**. A sugestão inicial é
