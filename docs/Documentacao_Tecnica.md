@@ -1,6 +1,6 @@
 # SmartFile — Documentação Técnica Oficial
 
-Versão de referência: **0.9.0-beta.10**. Schema **24**. Atualização: **13/10/2026**.
+Versão de referência: **0.9.0-beta.11** (prévia da Fase 2). Schema **30**. Atualização: **07/12/2026**.
 
 ## Arquitetura
 
@@ -17,6 +17,32 @@ Um controller traduz eventos de interface em casos de uso. Um coordinator
 controla lifecycle recorrente e independente de telas. Um worker executa apenas
 uma tarefa demorada fora da thread Qt. Regras, permissões e auditoria permanecem
 nos services de domínio.
+
+## Central de Configurações e preferências pessoais
+
+A central é acessada pelo menu da conta e reutiliza os controllers e serviços de
+perfil, organização, membros, backup e auditoria. As categorias administrativas
+são filtradas por modalidade, recurso e permissão. A migração 28 preserva a
+modalidade; a 29 acrescenta a preferência legada de idioma; e a 30 acrescenta
+departamentos e vínculos, sem remover registros anteriores.
+
+As traduções estão em arquivos JSON de recursos e são aplicadas pelo tradutor Qt.
+A cobertura de tradução ainda é parcial. As preferências individuais de idioma e
+tema são JSON em `user_preferences`, com escrita atômica e padrões seguros para
+arquivos inválidos. A sessão aplica preferências após autenticação e retorna aos
+padrões ao sair. Os temas SmartFile, Claro e Escuro usam QSS e metadados JSON.
+
+A restauração valida manifesto e hashes antes da troca transacional dos dados. O
+diretório de preferências integra os backups atuais; backups antigos restauram
+um diretório vazio para evitar associação indevida de contas a dados locais.
+
+Os departamentos e vínculos estão restritos à organização ativa e as operações
+administrativas são auditadas. A configuração granular de permissões por usuário
+ou departamento e os padrões/classificação documental permanecem pendentes.
+
+![Central de Configurações — conta de demonstração](../assets/screenshots/fase2-config-conta.png)
+
+![Departamentos da organização de demonstração](../assets/screenshots/fase2-departamentos.png)
 
 ## Transporte corporativo e reconciliation
 
@@ -49,7 +75,7 @@ a inicialização da aplicação e nunca produz fallback em texto puro.
 ## Persistência
 
 Os documentos são armazenados localmente em SQLite através de uma camada de serviço e repositório.
-O schema atual é 23. As migrations preservam organizações, documentos,
+O schema atual é 30. As migrations preservam organizações, documentos,
 transportes e entregas existentes. A tabela
 `delivery_acknowledgement_receipts` mantém o comprovante separado do documento
 original, com UUID, SHA-256, estado de fila e timestamps de envio/recebimento.
@@ -208,3 +234,9 @@ estão incluídos nesse total.
 Novas regressões: tests/test_enterprise_traceability.py. A fixture schema_v23.sql
 reproduz o schema anterior para verificar upgrade real e PRAGMA foreign_key_check.
 Política normativa e público empresarial adulto: PRIVACIDADE_EMPRESARIAL.md.
+
+## Referência de apresentação
+
+A apresentação foi adaptada de orientações para trabalhos acadêmicos baseadas na ABNT NBR 14724:2024. Trata-se de documentação técnica de software; esta adaptação não constitui certificação formal de conformidade.
+
+UNIVERSIDADE DE SÃO PAULO. Guia para elaboração de trabalhos acadêmicos conforme ABNT NBR 14724:2024. Disponível em: https://sddarquivos.webhostusp.sti.usp.br/arquivos/Guia_TCC_convencional_FOB-USP.html. Acesso em: 7 dez. 2026.
