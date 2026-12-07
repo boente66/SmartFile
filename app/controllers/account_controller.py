@@ -16,6 +16,10 @@ from app.views.organization_dialog import OrganizationDialog
 from app.views.organization_management_view import OrganizationManagementView
 from app.views.profile_dialog import ProfileDialog
 from app.views.settings_center import SettingsCenter
+from app.views.department_dialog import DepartmentDialog
+from app.services.department_service import DepartmentService
+from app.services.user_preferences_service import UserPreferencesService
+from app.i18n.translator import language_manager
 from app.services.organization_feature_service import OrganizationFeatureService
 from app.views.recovery_codes_dialog import RecoveryCodesDialog
 from app.workers.backup_worker import BackupWorker, RestorePreparationWorker
@@ -41,13 +45,24 @@ class AccountController:
             'profile': self.edit_profile, 'password': self.change_password,
             'recovery': self.regenerate_recovery_codes, 'sessions': self.show_sessions,
             'members': lambda: self.manage_members(context.active_organization.id),
+            'departments': self.manage_departments,
             'provider': self.configure_provider, 'backup': self.create_backup,
             'restore': self.inspect_backup,
         }
         if settings is not None:
             actions['organization'] = settings.open_general_settings
             actions['audit'] = settings.open_security_history
-        SettingsCenter(context, features, actions, self.main_view).exec()
+        SettingsCenter(context, features, actions, self.main_view,
+                       preferences=UserPreferencesService(self.auth.database, context),
+                       language=language_manager()).exec()
+
+    def manage_departments(self):
+        context = self.auth.session_context
+        try:
+            DepartmentDialog(DepartmentService(self.auth.database, context), self.members,
+                             context.active_organization.id, self.main_view).exec()
+        except Exception as exc:
+            QMessageBox.warning(self.main_view, "Departamentos", str(exc))
 
     def inspect_backup(self):
         if self._backup_worker and self._backup_worker.isRunning():
@@ -197,7 +212,7 @@ class AccountController:
 
     def manage_members(self,organization_id):
         if organization_id!=self.auth.session_context.active_organization.id: QMessageBox.information(self.main_view,"Organização","Ative a organização antes de gerenciar seus membros."); return
-        view=MemberManagementView(self.main_view); self._member_view=view; reload=lambda:view.set_members(self.members.list_members(organization_id)); view.add_requested.connect(lambda:self._add_member(view,organization_id,reload)); view.create_requested.connect(lambda:self._create_member(view,organization_id,reload)); view.role_requested.connect(lambda uid:self._change_role(view,organization_id,uid,reload)); view.deactivate_requested.connect(lambda uid:self._member_action(view,lambda:self.members.deactivate(organization_id,uid),reload)); view.remove_requested.connect(lambda uid:self._member_action(view,lambda:self.members.remove(organization_id,uid),reload)); view.transfer_requested.connect(lambda uid:self._transfer(view,organization_id,uid,reload)); reload(); view.exec()
+        view=MemberManagementView(self.main_view); self._member_view=view; reload=lambda:view.set_members(self.members.list_members(organization_id)); view.add_requested.connect(lambda:self._add_member(view,organization_id,reload)); view.create_requested.connect(lambda:self._create_member(view,organization_id,reload)); view.role_requested.connect(lambda uid:self._change_role(view,organization_id,uid,reload)); view.deactivate_requested.connect(lambda uid:self._member_action(view,lambda:self.members.deactivate(organization_id,uid),reload)); view.reactivate_requested.connect(lambda uid:self._member_action(view,lambda:self.members.reactivate(organization_id,uid),reload)); view.remove_requested.connect(lambda uid:self._member_action(view,lambda:self.members.remove(organization_id,uid),reload)); view.transfer_requested.connect(lambda uid:self._transfer(view,organization_id,uid,reload)); reload(); view.exec()
     def _add_member(self,view,oid,reload):
         login,ok=QInputDialog.getText(view,"Adicionar usuário","Username ou e-mail:"); role,rok=QInputDialog.getItem(view,"Papel","Papel:",["VIEWER","EDITOR","ADMIN"],0,False)
         if ok and rok:self._member_action(view,lambda:self.members.add_existing(oid,login,role),reload)

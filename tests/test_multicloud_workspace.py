@@ -1,4 +1,5 @@
 from __future__ import annotations
+from app.database.migrations import CURRENT_SCHEMA_VERSION
 
 from datetime import datetime,timezone
 from pathlib import Path
@@ -195,7 +196,7 @@ def test_schema_21_upgrades_without_reapplying_cloud_migration(tmp_path):
     path=tmp_path/"upgrade.db";database=Database(str(path))
     database.execute_query("PRAGMA user_version=21");database.close()
     migrated=Database(str(path))
-    assert migrated.fetch_one("PRAGMA user_version")[0]== 27
+    assert migrated.fetch_one("PRAGMA user_version")[0]== CURRENT_SCHEMA_VERSION
     assert migrated.fetch_one("SELECT 1 FROM sqlite_master WHERE name='remote_mounts'")
 
 
@@ -524,7 +525,7 @@ def test_migration_24_preserves_existing_sync_jobs(tmp_path):
     conn.execute('PRAGMA user_version=24'); conn.execute('PRAGMA foreign_keys=ON')
     database.close()
     upgraded = Database(str(tmp_path / 'smartfile.db'))
-    assert upgraded.fetch_one('PRAGMA user_version')[0] == 27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     assert CloudJobQueue(upgraded).get(job.id).document_id == cursor.lastrowid
     assert upgraded.fetch_all('PRAGMA foreign_key_check') == []
     upgraded.close()

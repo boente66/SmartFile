@@ -157,7 +157,7 @@ class BackupService:
                         any(part in ('', '.', '..') or ':' in part for part in name.split('/')) or
                         stat.S_ISLNK(member.external_attr >> 16) or member.is_dir() or
                         (name != 'manifest.json' and (len(path.parts) < 2 or path.parts[0] not in
-                        {'database', 'storage', 'avatars', 'validation_artifacts', 'delivery_receipts', 'delivery_inbox'}))):
+                        {'database', 'storage', 'avatars', 'validation_artifacts', 'delivery_receipts', 'delivery_inbox', 'user_preferences'}))):
                     raise BackupStorageError("Entrada insegura no backup.")
             manifest_info = archive.getinfo("manifest.json")
             if manifest_info.file_size > 16 * 1024 * 1024:
@@ -249,6 +249,7 @@ class BackupService:
                 sources = [(snapshot, "database/smartfile.db")]
                 sources.extend(self._tree_files(self.database.storage_dir, "storage"))
                 sources.extend(self._tree_files(self.database.data_dir / "avatars", "avatars"))
+                sources.extend(self._tree_files(self.database.data_dir / "user_preferences", "user_preferences"))
                 sources.extend(self._tree_files(self.database.data_dir / "validation_artifacts", "validation_artifacts"))
                 sources.extend(self._tree_files(self.database.data_dir / "delivery_receipts", "delivery_receipts"))
                 sources.extend(self._tree_files(self.database.data_dir / "delivery_inbox", "delivery_inbox"))
@@ -346,7 +347,7 @@ class BackupService:
                 "smartfile_version": __version__,
                 "created_at": created_at,
                 "scope": "FULL_SYSTEM",
-                "contains": ["database", "storage", "avatars", "validation_artifacts", "delivery_receipts"],
+                "contains": ["database", "storage", "avatars", "validation_artifacts", "delivery_receipts", "user_preferences"],
                 "excludes": [
                     "oauth_tokens",
                     "oauth_configuration",
@@ -437,6 +438,7 @@ class BackupService:
         for managed_directory in (
             self.database.storage_dir,
             self.database.data_dir / "avatars",
+            self.database.data_dir / "user_preferences",
             self.database.data_dir / "validation_artifacts",
             self.database.data_dir / "delivery_receipts",
             self.database.data_dir / "delivery_inbox",

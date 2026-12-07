@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 28
+CURRENT_SCHEMA_VERSION = 30
 GIB = 1024 ** 3
 
 
@@ -1742,6 +1742,29 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 if 'usage_type' not in _columns(connection, 'organizations'):
                     connection.execute("ALTER TABLE organizations ADD COLUMN usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL'")
                     connection.execute("UPDATE organizations SET usage_type='ORGANIZATION' WHERE profile_code='BUSINESS'")
+            if current < 29:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("""CREATE TABLE IF NOT EXISTS user_preferences (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    language TEXT NOT NULL DEFAULT 'pt_BR'
+                        CHECK (language IN ('pt_BR', 'en', 'es'))
+                )""")
+            if current < 30:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("""CREATE TABLE IF NOT EXISTS departments (
+                    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
+                    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
+                    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
+                    FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
+                )""")
+                connection.execute("""CREATE TABLE IF NOT EXISTS department_members (
+                    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+                    PRIMARY KEY(organization_id, user_id),
+                    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
+                    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
+                )""")
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

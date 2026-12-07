@@ -6,7 +6,7 @@ import os
 import shutil
 from pathlib import Path
 
-NAMES = ('smartfile.db', 'storage', 'avatars', 'validation_artifacts', 'delivery_receipts', 'delivery_inbox')
+NAMES = ('smartfile.db', 'storage', 'avatars', 'validation_artifacts', 'delivery_receipts', 'delivery_inbox', 'user_preferences')
 JOURNAL = '.smartfile-restore.json'
 
 
@@ -49,7 +49,7 @@ def schedule_restore(root, stage):
                 os.fsync(stream.fileno())
         _sync(Path(directory))
     _sync(stage)
-    _journal(root, {'stage': stage.name, 'phase': 'queued'})
+    _journal(root, {'stage': stage.name, 'phase': 'queued', 'items': list(NAMES)})
 
 
 
@@ -92,16 +92,25 @@ def recover_restore(root):
         raise RuntimeError('Área de restauração pendente ausente ou inválida.')
     prepared, old = stage / 'prepared', stage / 'old'
     phase = data.get('phase')
+    # Registros antigos não tinham a pasta de preferências na transação.
+    items = data.get('items', list(NAMES[:-1]))
+    if not isinstance(items, list) or not items or len(items) != len(set(items)) or any(item not in NAMES for item in items):
+        raise RuntimeError('Registro de restauração inválido.')
     if phase == 'queued':
         if not (prepared / 'smartfile.db').is_file():
             raise RuntimeError('Banco preparado ausente.')
+        # Solicitações enfileiradas por versões anteriores não incluem esta pasta.
+        (prepared / 'user_preferences').mkdir(exist_ok=True)
+        if 'items' not in data:
+            items = list(NAMES)
+            data['items'] = items
         old.mkdir(exist_ok=True)
         _sync(stage)
-        data['present'] = [item for item in NAMES if (root / item).exists()]
+        data['present'] = [item for item in items if (root / item).exists()]
         data['phase'] = 'applying'
         _journal(root, data)
         try:
-            for item in NAMES:
+            for item in items:
                 if item in data['present']:
                     os.replace(root / item, old / item)
                     _sync(root); _sync(old)
@@ -117,7 +126,7 @@ def recover_restore(root):
         present = data.get('present')
         if not isinstance(present, list) or any(item not in NAMES for item in present):
             raise RuntimeError('Registro de restauração inválido.')
-        for item in reversed(NAMES):
+        for item in reversed(items):
             original, saved, staged = root / item, old / item, prepared / item
             if saved.exists():
                 if original.exists():

@@ -74,6 +74,11 @@ CREATE TABLE IF NOT EXISTS users (
     ,must_change_password INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    language TEXT NOT NULL DEFAULT 'pt_BR' CHECK (language IN ('pt_BR', 'en', 'es'))
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -111,6 +116,20 @@ CREATE TABLE IF NOT EXISTS organization_members (
     FOREIGN KEY (organization_id) REFERENCES organizations(id),
     FOREIGN KEY (user_id) REFERENCES users(id),
     UNIQUE (organization_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
+    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
+    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
+    FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS department_members (
+    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    PRIMARY KEY(organization_id, user_id),
+    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
+    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

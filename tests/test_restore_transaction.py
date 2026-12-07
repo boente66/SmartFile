@@ -43,7 +43,7 @@ def test_full_restore_in_temporary_installation(tmp_path):
     restored.close(); source.close()
 
 
-@pytest.mark.parametrize('fail_at', range(1, 13))
+@pytest.mark.parametrize('fail_at', range(1, 15))
 def test_interruption_rolls_back_every_rename(tmp_path, monkeypatch, fail_at):
     root = tmp_path / 'data'; root.mkdir()
     stage = root / '.smartfile-restore-test'; prepared = stage / 'prepared'; prepared.mkdir(parents=True)
@@ -120,3 +120,27 @@ def test_interruption_after_last_rename_before_commit_rolls_back(tmp_path, monke
     assert transaction.recover_restore(root) == 'rolled_back'
     assert (root / 'smartfile.db').read_bytes() == b'old'
     assert not (root / 'storage').exists()
+
+
+def test_restore_user_preferences_and_clear_legacy_preferences(tmp_path):
+    source = Database(str(tmp_path / 'source' / 'smartfile.db'))
+    prefs = source.data_dir / 'user_preferences'; prefs.mkdir()
+    (prefs / '1.json').write_text('{"language":"en","theme":"dark"}')
+    backup = BackupService(source, Admin()).create_full_backup(tmp_path / 'new.zip')
+    target = Database(str(tmp_path / 'target' / 'smartfile.db'))
+    old = target.data_dir / 'user_preferences'; old.mkdir()
+    (old / '1.json').write_text('{"language":"es"}')
+    stage, _ = BackupService(target, Admin()).prepare_restore(backup.output_path)
+    transaction.schedule_restore(target.data_dir, stage); target.close()
+    assert transaction.recover_restore(target.data_dir) == 'committed'
+    assert (old / '1.json').read_text() == '{"language":"en","theme":"dark"}'
+    source.close()
+
+    legacy = Database(str(tmp_path / 'legacy' / 'smartfile.db'))
+    legacy_backup = BackupService(legacy, Admin()).create_full_backup(tmp_path / 'legacy.zip')
+    target = Database(str(tmp_path / 'target' / 'smartfile.db'))
+    stage, _ = BackupService(target, Admin()).prepare_restore(legacy_backup.output_path)
+    transaction.schedule_restore(target.data_dir, stage); target.close()
+    assert transaction.recover_restore(target.data_dir) == 'committed'
+    assert not (old / '1.json').exists()
+    legacy.close()
