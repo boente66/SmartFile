@@ -93,7 +93,7 @@ def test_rollback_removes_replacement_when_original_did_not_exist(tmp_path, monk
     transaction.schedule_restore(root, stage)
     replace = os.replace
     def interrupted(src, dst):
-        if str(src).endswith('/prepared/avatars'):
+        if os.path.basename(src) == 'avatars' and os.path.basename(os.path.dirname(src)) == 'prepared':
             raise KeyboardInterrupt()
         replace(src, dst)
     monkeypatch.setattr(transaction.os, 'replace', interrupted)
