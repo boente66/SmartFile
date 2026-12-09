@@ -473,8 +473,12 @@ def test_deletion_works_per_account_and_recovers_after_restart(tmp_path, offline
     reopened.recover(org)
     providers[ids[offline_index]].online = True
     assert reopened.process_due(org) == 1
-    assert all(row['status'] == 'COMPLETED' for row in reopened.results(org))
-    assert all(provider.deletes == 1 for provider in providers.values())
+    rows = {row['cloud_account_id']: row for row in reopened.results(org)}
+    assert rows[ids[offline_index]]['status'] == 'ERROR'
+    assert 'nova autorização' in rows[ids[offline_index]]['last_error']
+    assert rows[ids[1 - offline_index]]['status'] == 'COMPLETED'
+    assert providers[ids[offline_index]].deletes == 0
+    assert providers[ids[1 - offline_index]].deletes == 1
     database.close()
 
 
