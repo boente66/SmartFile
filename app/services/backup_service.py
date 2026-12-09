@@ -367,7 +367,7 @@ class BackupService:
     def _verify_snapshot_documents(self, snapshot: Path, manifest_files: list[dict[str, object]]) -> None:
         """Recusa publicar um acervo que não corresponda ao catálogo do snapshot."""
         entries = {item["path"]: item for item in manifest_files}
-        with sqlite3.connect(snapshot) as connection:
+        with closing(sqlite3.connect(snapshot)) as connection:
             rows = connection.execute(
                 "SELECT id, storage_path, path, checksum FROM documents WHERE managed = 1"
             ).fetchall()

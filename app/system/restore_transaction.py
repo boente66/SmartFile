@@ -45,7 +45,7 @@ def schedule_restore(root, stage):
     # Persiste arquivos e diretórios antes de publicar a intenção.
     for directory, _, files in os.walk(prepared, topdown=False):
         for name in files:
-            with (Path(directory) / name).open('rb') as stream:
+            with (Path(directory) / name).open('rb+') as stream:
                 os.fsync(stream.fileno())
         _sync(Path(directory))
     _sync(stage)
