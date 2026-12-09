@@ -2,7 +2,7 @@
 never an input to the detector. Each run preserves its original in a new folder.
 """
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import hashlib
 import json
 from pathlib import Path
@@ -76,7 +76,11 @@ def main(argv=None):
         image.save(directory/'source.png')
         original_hash = hashlib.sha256((directory/'source.png').read_bytes()).hexdigest()
         start = perf_counter()
-        CapturePdfService.materialize([page], directory/'a4.pdf')
+        # A ferramenta de diagnóstico não coleta confirmação humana de recorte.
+        # O PDF é apenas uma prévia da imagem inteira, sem aplicar a geometria
+        # sugerida ou contornar a confirmação exigida para páginas digitalizadas.
+        preview = replace(page, source_kind='IMAGE', geometry=None)
+        CapturePdfService.materialize([preview], directory/'a4.pdf')
         application_ms = (perf_counter()-start)*1000
         from pypdf import PdfReader
         box = PdfReader(directory/'a4.pdf').pages[0].mediabox
@@ -84,6 +88,7 @@ def main(argv=None):
             'mode': mode, 'capabilities': capabilities, 'image_resolution': image.size,
             'scan_metadata': image.info, 'scan_ms': scan_ms, 'source_sha256': original_hash,
             'geometry': asdict(geometry), 'pdf_application_ms': application_ms,
+            'pdf_preview': 'UNCROPPED_DIAGNOSTIC',
             'pdf_media_box_mm': [float(box.width)*25.4/72, float(box.height)*25.4/72],
             'expected': {'size': args.expected_size, 'orientation': args.expected_orientation},
             'homologation': acceptance(geometry, args.expected_size, args.expected_orientation),

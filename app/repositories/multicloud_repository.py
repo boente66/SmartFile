@@ -176,15 +176,15 @@ class LogicalCloudRepository(BaseRepository):
     def _identity(values: list[RemoteCatalogNodeEntity]) -> str:
         if len(values) == 1:
             return "UNRELATED"
-        hashes = [item.provider_hash for item in values]
-        if all(hashes) and len(set(hashes)) == 1:
-            return "VERIFIED_MATCH"
         if len({item.node_type for item in values}) > 1:
-            return "DIVERGED"
-        if all(hashes) and len(set(hashes)) > 1:
             return "DIVERGED"
         if len({item.size for item in values}) > 1:
             return "DIVERGED"
+        # Hashes dos provedores podem usar algoritmos diferentes (por exemplo,
+        # Dropbox content hash e MD5 do Drive); somente compare no mesmo provedor.
+        hashes = [item.provider_hash for item in values]
+        if len({item.provider for item in values}) == 1 and all(hashes):
+            return "VERIFIED_MATCH" if len(set(hashes)) == 1 else "DIVERGED"
         return "CANDIDATE_MATCH"
 
     def objects(self, organization_id: int, collection_key: str | None = None):

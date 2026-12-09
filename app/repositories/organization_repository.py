@@ -13,8 +13,8 @@ class OrganizationRepository(BaseRepository):
             """
             INSERT INTO organizations (
                 public_uuid, name, description, slug, icon, color, created_at, updated_at, archived_at,
-                template_code, profile_code, storage_plan_code, is_default, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                template_code, profile_code, storage_plan_code, is_default, status, usage_type
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (entity.public_uuid, *self._values(entity)),
         )
@@ -26,7 +26,7 @@ class OrganizationRepository(BaseRepository):
             """
             UPDATE organizations SET name = ?, description = ?, slug = ?, icon = ?, color = ?,
                 created_at = ?, updated_at = ?, archived_at = ?, template_code = ?,
-                profile_code = ?, storage_plan_code = ?, is_default = ?, status = ? WHERE id = ?
+                profile_code = ?, storage_plan_code = ?, is_default = ?, status = ?, usage_type = ? WHERE id = ?
             """,
             (*self._values(entity), entity.id),
         )
@@ -136,7 +136,7 @@ class OrganizationRepository(BaseRepository):
         return (
             entity.name, entity.description, entity.slug, entity.icon, entity.color,
             entity.created_at, entity.updated_at, entity.archived_at, entity.template_code,
-            entity.profile_code, entity.storage_plan_code, int(entity.is_default), entity.status,
+            entity.profile_code, entity.storage_plan_code, int(entity.is_default), entity.status, entity.usage_type,
         )
 
     @staticmethod
@@ -153,5 +153,6 @@ class OrganizationRepository(BaseRepository):
                 else row["template_code"] if "template_code" in row.keys() else "EMPTY"
             ),
             storage_plan_code=row["storage_plan_code"] if "storage_plan_code" in row.keys() else "PERSONAL_10GB",
+            usage_type=row["usage_type"] if "usage_type" in row.keys() else "INDIVIDUAL",
             is_default=bool(row["is_default"]), status=row["status"],
         )

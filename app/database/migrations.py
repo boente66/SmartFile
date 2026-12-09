@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 24
+CURRENT_SCHEMA_VERSION = 30
 GIB = 1024 ** 3
 
 
@@ -1626,6 +1626,62 @@ def _upgrade_enterprise_v24(connection):
     connection.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_event_uuid ON audit_log(event_uuid)')
     _execute_enterprise_script(connection, "\n-- Consolidated audit events retain snapshots independently from live documents.\nCREATE INDEX IF NOT EXISTS idx_audit_document ON audit_log(organization_id, document_uuid, created_at);\nCREATE INDEX IF NOT EXISTS idx_audit_instance ON audit_log(organization_id, instance_id, created_at);\nCREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log\nBEGIN SELECT RAISE(ABORT,'Consolidated audit events are immutable'); END;\nCREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log\nBEGIN SELECT RAISE(ABORT,'Consolidated audit events cannot be deleted'); END;\nCREATE TRIGGER IF NOT EXISTS document_uuid_immutable BEFORE UPDATE OF public_uuid ON documents\nWHEN NEW.public_uuid IS NOT OLD.public_uuid\nBEGIN SELECT RAISE(ABORT,'Document identity is immutable'); END;\nCREATE TRIGGER IF NOT EXISTS validation_links_immutable BEFORE UPDATE ON validation_records\nWHEN OLD.status IN ('ACTIVE','REVOKED') AND (\n (NEW.document_id IS NOT OLD.document_id AND NOT (NEW.document_id IS NULL AND OLD.document_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM documents WHERE id=OLD.document_id))) OR\n (NEW.delivery_id IS NOT OLD.delivery_id AND NOT (NEW.delivery_id IS NULL AND OLD.delivery_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM document_deliveries WHERE id=OLD.delivery_id))) OR\n (NEW.receipt_id IS NOT OLD.receipt_id AND NOT (NEW.receipt_id IS NULL AND OLD.receipt_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM delivery_acknowledgement_receipts WHERE id=OLD.receipt_id))) OR\n (NEW.created_by_user_id IS NOT OLD.created_by_user_id AND NOT (NEW.created_by_user_id IS NULL AND OLD.created_by_user_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM users WHERE id=OLD.created_by_user_id))))\nBEGIN SELECT RAISE(ABORT,'Historical validation links cannot be reassigned'); END;\nCREATE TRIGGER IF NOT EXISTS validation_revocation_immutable BEFORE UPDATE ON validation_records\nWHEN OLD.status='REVOKED' AND (NEW.revoked_at IS NOT OLD.revoked_at OR\n NEW.revoked_by_user_id IS NOT OLD.revoked_by_user_id OR NEW.revocation_reason IS NOT OLD.revocation_reason)\nBEGIN SELECT RAISE(ABORT,'Revocation evidence is immutable'); END;\n")
 
+
+def _upgrade_multicloud_operations_v25(connection):
+    # Preserve historical jobs while allowing remote-only jobs to outlive documents.
+    connection.execute("ALTER TABLE sync_jobs RENAME TO sync_jobs_v24")
+    connection.execute("""CREATE TABLE sync_jobs (
+        actor_json TEXT, id INTEGER PRIMARY KEY AUTOINCREMENT, document_id INTEGER,
+        operation TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING',
+        attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, organization_id INTEGER, cloud_account_id INTEGER,
+        mount_id INTEGER, remote_id TEXT, next_attempt_at TEXT,
+        FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE)""")
+    connection.execute("""INSERT INTO sync_jobs(actor_json,id,document_id,operation,provider,status,attempts,last_error,created_at,updated_at)
+        SELECT actor_json,id,document_id,operation,provider,status,attempts,last_error,created_at,updated_at FROM sync_jobs_v24""")
+    connection.execute("DROP TABLE sync_jobs_v24")
+    connection.execute("CREATE INDEX idx_sync_jobs_status ON sync_jobs(status,created_at)")
+    connection.execute("CREATE INDEX idx_sync_jobs_document ON sync_jobs(document_id)")
+    connection.execute("""CREATE TABLE IF NOT EXISTS cloud_deletion_tombstones (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+        cloud_account_id INTEGER NOT NULL, provider TEXT NOT NULL, mount_id INTEGER NOT NULL,
+        remote_id TEXT NOT NULL, collection_key TEXT NOT NULL, logical_path TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING', created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(organization_id,cloud_account_id,provider,mount_id,remote_id))""")
+
+
+
+def _upgrade_document_cloud_links_v26(connection):
+    if 'document_uuid' not in _columns(connection, 'cloud_deletion_tombstones'):
+        connection.execute('ALTER TABLE cloud_deletion_tombstones ADD COLUMN document_uuid TEXT')
+    connection.execute('''CREATE TABLE IF NOT EXISTS cloud_account_sync_state (
+        organization_id INTEGER NOT NULL, cloud_account_id INTEGER NOT NULL,
+        last_success TEXT, PRIMARY KEY(organization_id,cloud_account_id))''')
+    connection.execute("""CREATE TABLE IF NOT EXISTS document_cloud_links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+        document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+        cloud_account_id INTEGER NOT NULL, provider TEXT NOT NULL, mount_id INTEGER NOT NULL,
+        remote_id TEXT NOT NULL, verified_sha256 TEXT NOT NULL, remote_version TEXT,
+        verified_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'VERIFIED',
+        UNIQUE(organization_id,cloud_account_id,provider,remote_id),
+            FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE)""")
+
+def _upgrade_document_events_v27(connection):
+    connection.execute('''CREATE TABLE IF NOT EXISTS document_sync_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, event_uuid TEXT NOT NULL UNIQUE,
+        organization_id INTEGER NOT NULL, document_id INTEGER NOT NULL, document_uuid TEXT NOT NULL,
+        actor_json TEXT NOT NULL, operation TEXT NOT NULL, previous_state_json TEXT NOT NULL,
+        requested_change_json TEXT NOT NULL, expected_version TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING', created_at TEXT NOT NULL,
+        FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT)''')
+    connection.execute('''CREATE UNIQUE INDEX IF NOT EXISTS idx_document_sync_events_active
+        ON document_sync_events(organization_id,document_id)
+        WHERE status IN ('PENDING','RUNNING','SUSPENDED','CONFLICT')''')
+    connection.execute('''CREATE TABLE IF NOT EXISTS document_sync_event_jobs (
+        event_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE,
+        PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
+        FOREIGN KEY(job_id) REFERENCES sync_jobs(id))''')
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1670,6 +1726,45 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 _upgrade_enterprise_v24(connection)
+            if current < 25:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                _upgrade_multicloud_operations_v25(connection)
+            if current < 26:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                _upgrade_document_cloud_links_v26(connection)
+            if current < 27:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                _upgrade_document_events_v27(connection)
+            if current < 28:
+                if 'usage_type' not in _columns(connection, 'organizations'):
+                    connection.execute("ALTER TABLE organizations ADD COLUMN usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL'")
+                    connection.execute("UPDATE organizations SET usage_type='ORGANIZATION' WHERE profile_code='BUSINESS'")
+            if current < 29:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("""CREATE TABLE IF NOT EXISTS user_preferences (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    language TEXT NOT NULL DEFAULT 'pt_BR'
+                        CHECK (language IN ('pt_BR', 'en', 'es'))
+                )""")
+            if current < 30:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("""CREATE TABLE IF NOT EXISTS departments (
+                    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
+                    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
+                    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
+                    FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
+                )""")
+                connection.execute("""CREATE TABLE IF NOT EXISTS department_members (
+                    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+                    PRIMARY KEY(organization_id, user_id),
+                    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
+                    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
+                )""")
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

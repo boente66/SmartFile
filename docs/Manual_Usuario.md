@@ -1,8 +1,8 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 1.9 — SmartFile 0.9.0-beta.10
+**Versão do manual:** 2.0 — SmartFile 0.9.0-beta.11 (prévia)
 
-**Atualizado em:** 13/10/2026
+**Atualizado em:** 07/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
@@ -57,34 +57,24 @@ possível retornar às etapas anteriores sem persistir dados parciais.
 7. Confira os indicadores de nome de usuário, força da senha e confirmação; depois
    selecione **Continuar**.
 
-![Etapa 1 do cadastro — dados pessoais](../assets/screenshots/smartfile-cadastro.png)
+![Etapa 1 do cadastro — dados pessoais](../assets/screenshots/fase2-cadastro-1.png)
 
-### Etapa 2 — Organização
+### Etapa 2 — Tipo de utilização
 
-1. Defina o nome da organização. **Minha Organização** é a sugestão inicial e pode
-   ser alterada.
-2. Acrescente uma descrição opcional para identificar sua finalidade.
-3. Escolha o ícone e a cor. Se os campos inferiores não estiverem visíveis, use a
-   barra de rolagem à direita.
-4. Selecione **Continuar**.
+1. Selecione **Individual** para um espaço pessoal ou **Organização** para um ambiente institucional.
+2. Selecione **Continuar**. O tipo define o perfil disponível e as opções administrativas.
 
-A organização separa documentos, pastas, histórico, cotas e sincronização dos
-demais espaços de trabalho.
+![Etapa 2 do cadastro — tipo de utilização](../assets/screenshots/fase2-cadastro-2.png)
 
-![Etapa 2 do cadastro — configuração da organização](../assets/screenshots/smartfile-cadastro-etapa-2-organizacao.png)
+### Etapa 3 — Configuração
 
-### Etapa 3 — Template e armazenamento
+1. Informe o nome do espaço pessoal ou da organização e, opcionalmente, a descrição.
+2. Escolha o ícone e a cor.
+3. Selecione o perfil de recursos compatível com a modalidade.
+4. Escolha a estrutura inicial de pastas e o plano de armazenamento; são escolhas independentes.
+5. Selecione **Continuar**.
 
-1. Escolha uma estrutura inicial: **Pessoal**, **Estudante**, **Empresarial** ou
-   **Começar vazio**.
-2. Confira a descrição de recursos apresentada em cada opção.
-3. Escolha o plano de armazenamento lógico adequado.
-4. Selecione **Continuar**.
-
-O template cria as pastas iniciais e sugere o perfil de recursos. O perfil e o
-plano poderão ser administrados posteriormente conforme as permissões do usuário.
-
-![Etapa 3 do cadastro — template e armazenamento](../assets/screenshots/smartfile-cadastro-etapa-3-template.png)
+![Etapa 3 do cadastro — configuração do espaço e estrutura inicial](../assets/screenshots/fase2-cadastro-3.png)
 
 ### Etapa 4 — Revisão e criação
 
@@ -95,7 +85,7 @@ plano poderão ser administrados posteriormente conforme as permissões do usuá
 
 Nenhum dado parcial é gravado antes da confirmação final.
 
-![Etapa 4 do cadastro — revisão dos dados](../assets/screenshots/smartfile-cadastro-etapa-4-resumo.png)
+![Etapa 4 do cadastro — revisão dos dados](../assets/screenshots/fase2-cadastro-4.png)
 
 ### Cadastro concluído e códigos de recuperação
 
@@ -111,8 +101,7 @@ manual, os valores foram intencionalmente ocultados por segurança.
 O primeiro usuário recebe o papel de proprietário (`OWNER`) da organização padrão
 e torna-se o administrador global da instalação. Administradores de uma organização
 não recebem automaticamente permissão para alterar a configuração OAuth global.
-O modelo escolhido cria as pastas iniciais. O perfil de recursos usa o mesmo
-nome inicial, mas é uma configuração separada: ele limita as capacidades que a
+O modelo escolhido cria as pastas iniciais. O perfil de recursos é uma configuração separada: ele limita as capacidades que a
 organização poderá ativar e não substitui os papéis OWNER, ADMIN, EDITOR e VIEWER.
 
 O modelo de pastas e o plano de armazenamento são conceitos separados. O SmartFile
@@ -153,6 +142,57 @@ No menu da conta é possível:
 - encerrar a sessão.
 
 Ao sair, a sessão atual é revogada e o SmartFile retorna à tela de login.
+
+![Tela de login do SmartFile](../assets/screenshots/fase2-login.png)
+
+### Central de Configurações
+
+No menu da conta, selecione **Configurações**. As opções dependem da modalidade,
+dos recursos habilitados e das permissões. As imagens desta seção utilizam dados
+fictícios e representam uma organização de demonstração.
+
+![Central de Configurações — dados da conta](../assets/screenshots/fase2-config-conta.png)
+
+Em **Minha conta**, consulte avatar, nome, usuário, e-mail e telefone. Selecione
+**Editar perfil**, altere os dados e salve; use Cancelar para descartar. A mesma
+área oferece alteração de senha, códigos de recuperação e sessões quando permitidos.
+
+![Edição de perfil](../assets/screenshots/fase2-perfil.png)
+
+Em **Idioma**, escolha Português (Brasil), English ou Español. As áreas traduzidas
+mudam imediatamente; a tradução de algumas telas ainda está em desenvolvimento.
+A preferência é individual.
+
+![Seleção de idioma](../assets/screenshots/fase2-config-idioma.png)
+
+Em **Aparência**, escolha SmartFile, Claro ou Escuro. A mudança é aplicada
+imediatamente e a preferência pertence à conta autenticada.
+
+![Seleção de tema](../assets/screenshots/fase2-config-aparencia.png)
+
+![Central de Configurações com tema escuro](../assets/screenshots/fase2-config-tema-escuro.png)
+
+Em **Colaboradores**, usuários autorizados podem abrir a lista e adicionar uma
+conta existente, criar usuário, alterar papel, desativar, reativar ou remover
+vínculos. A transferência de propriedade possui confirmação própria.
+
+![Acesso ao gerenciamento de colaboradores](../assets/screenshots/fase2-config-colaboradores.png)
+
+![Lista de colaboradores e comandos disponíveis](../assets/screenshots/fase2-colaboradores.png)
+
+Em **Departamentos**, abra o gerenciamento, crie ou edite um setor, selecione um
+responsável e vincule ou transfira colaboradores ativos. A lista inferior mostra
+os integrantes do setor selecionado. A disponibilidade depende de modalidade,
+recurso de controle de acesso e autorização.
+
+![Acesso aos departamentos](../assets/screenshots/fase2-config-departamentos.png)
+
+![Gestão de departamentos](../assets/screenshots/fase2-departamentos.png)
+
+Preferências individuais são incluídas nos backups atuais. Ao restaurar um backup
+antigo sem essas preferências, o aplicativo utiliza os padrões da instalação.
+Permissões configuráveis por usuário ou departamento, padrões documentais e
+classificação automática ainda não estão disponíveis nesta prévia.
 
 ### Recuperar a senha
 
@@ -1414,3 +1454,9 @@ Capturas da interface real com dados demonstrativos.
 ![Modo Design Corporativo — prévia antes de salvar](../assets/screenshots/smartfile-beta10-modo-design.png)
 
 ![Auditoria empresarial — filtros e identificação por usuário e instalação](../assets/screenshots/smartfile-beta10-auditoria.png)
+
+## Referência de apresentação
+
+A apresentação deste manual técnico foi adaptada de orientações para trabalhos acadêmicos baseadas na ABNT NBR 14724:2024: folha A4, margens de 3 cm à esquerda e no topo e 2 cm à direita e na base, identificação de figuras e paginação. A norma trata de trabalhos acadêmicos; a adaptação não constitui certificação formal de conformidade.
+
+UNIVERSIDADE DE SÃO PAULO. Guia para elaboração de trabalhos acadêmicos conforme ABNT NBR 14724:2024. Disponível em: https://sddarquivos.webhostusp.sti.usp.br/arquivos/Guia_TCC_convencional_FOB-USP.html. Acesso em: 7 dez. 2026.

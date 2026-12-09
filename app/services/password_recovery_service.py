@@ -51,7 +51,8 @@ class PasswordRecoveryService:
 
     def verify_and_consume(self, user_id: int, candidate: str) -> bool:
         canonical = self._canonical(candidate)
-        if len(canonical) != 18 or not canonical.startswith("SF"):
+        if (len(canonical) != 18 or not canonical.startswith("SF")
+                or any(character not in self.ALPHABET for character in canonical[2:])):
             return False
         now = self._now()
         entity = self.repository.find_active_by_lookup(

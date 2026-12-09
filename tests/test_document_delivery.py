@@ -115,10 +115,47 @@ def _identity_response(port: int) -> tuple[int, dict]:
         connection.close()
 
 
+def test_revoked_peer_cannot_replay_existing_request():
+    service = DocumentDeliveryService.__new__(DocumentDeliveryService)
+    service.instances = SimpleNamespace(repository=SimpleNamespace(
+        find_by_instance_id=lambda _: SimpleNamespace(is_local=False, enabled=False)
+    ))
+    service.requests = SimpleNamespace(find_by_uuid=lambda _: pytest.fail("replay bypassed revocation"))
+    payload = {
+        "request_uuid": "a68a2fe7-80eb-4385-a08f-3d20dfcb8850",
+        "organization_id": 1, "title": "Test", "requester_username": "a",
+        "assignee_username": "b", "status": "OPEN", "created_at": "",
+        "origin_instance_id": "SF-peer", "target_instance_id": "SF-local",
+    }
+    with pytest.raises(DeliveryValidationError, match="desativada"):
+        service.receive_request(payload)
+
+
+def test_existing_request_cannot_be_replayed_from_another_installation():
+    service = DocumentDeliveryService.__new__(DocumentDeliveryService)
+    origin = SimpleNamespace(is_local=False, enabled=True, organization_id=1, instance_id="SF-peer")
+    local = SimpleNamespace(instance_id="SF-local")
+    service.instances = SimpleNamespace(
+        repository=SimpleNamespace(find_by_instance_id=lambda _: origin),
+        local=lambda _: local,
+    )
+    service.requests = SimpleNamespace(find_by_uuid=lambda _: SimpleNamespace(
+        organization_id=1, origin_instance_id="SF-other", target_instance_id="SF-local",
+    ))
+    payload = {
+        "request_uuid": "a68a2fe7-80eb-4385-a08f-3d20dfcb8850",
+        "organization_id": 1, "title": "Test", "requester_username": "a",
+        "assignee_username": "b", "status": "OPEN", "created_at": "",
+        "origin_instance_id": "SF-peer", "target_instance_id": "SF-local",
+    }
+    with pytest.raises(DeliveryValidationError, match="não corresponde"):
+        service.receive_request(payload)
+
+
 def test_current_schema_and_instance_uuid_survives_ip_change(tmp_path: Path, monkeypatch):
     database, context, _documents, _worker, _membership = _installation(tmp_path)
     version = database.connect().execute("PRAGMA user_version").fetchone()[0]
-    assert version == CURRENT_SCHEMA_VERSION == 24
+    assert version == CURRENT_SCHEMA_VERSION
     service = DocumentDeliveryService(database, context)
     monkeypatch.setattr(service.instances, "current_ip", lambda: "192.168.1.10")
     first = service.instances.local(context.active_organization.id)
@@ -225,7 +262,7 @@ def test_migration_17_preserves_legacy_requests(tmp_path: Path):
     assert row["title"] == "Documento legado"
     from uuid import UUID
     assert str(UUID(row["request_uuid"])) == row["request_uuid"]
-    assert migrated.connect().execute("PRAGMA user_version").fetchone()[0] == 24
+    assert migrated.connect().execute("PRAGMA user_version").fetchone()[0] == CURRENT_SCHEMA_VERSION
 
 
 def test_migration_19_adds_receipts_without_losing_deliveries(tmp_path: Path):
@@ -248,7 +285,7 @@ def test_migration_19_adds_receipts_without_losing_deliveries(tmp_path: Path):
 
     migrated = Database(str(tmp_path / "smartfile.db"))
 
-    assert migrated.fetch_one("PRAGMA user_version")[0] == 24
+    assert migrated.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION
     assert migrated.fetch_one(
         "SELECT protocol_number FROM document_deliveries WHERE id=?", (delivery.id,)
     )["protocol_number"] == delivery.protocol_number

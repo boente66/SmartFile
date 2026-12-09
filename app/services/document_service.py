@@ -90,6 +90,75 @@ class DocumentService:
             self.session_context.require_organization_permission(
                 organization_id if organization_id is not None else self.active_organization_id, permission)
 
+    def document_replicas(self, document_id: int):
+        """Return explicitly linked physical copies for one document in the active organization."""
+        self._require('document.view')
+        organization_id = self.active_organization_id
+        document = self.document_repository.find_by_id(document_id, organization_id)
+        if document is None:
+            raise InvalidDocumentError('Documento não encontrado.')
+        rows = self.database.fetch_all('''SELECT l.provider,l.cloud_account_id,l.remote_id,
+            l.remote_version,l.verified_sha256,l.verified_at,l.status,
+            a.display_name,a.email,m.remote_root_name,n.logical_path,n.version,n.modified_at,
+            n.status AS catalog_status,
+            (SELECT j.status FROM sync_jobs j WHERE j.organization_id=l.organization_id
+             AND j.cloud_account_id=l.cloud_account_id AND j.remote_id=l.remote_id
+             AND j.operation='DELETE_REPLICA' ORDER BY j.id DESC LIMIT 1) AS job_status
+            FROM document_cloud_links l
+            JOIN cloud_accounts a ON a.id=l.cloud_account_id AND a.organization_id=l.organization_id
+            JOIN remote_mounts m ON m.id=l.mount_id AND m.organization_id=l.organization_id
+            LEFT JOIN remote_catalog_nodes n ON n.organization_id=l.organization_id
+              AND n.mount_id=l.mount_id AND n.cloud_account_id=l.cloud_account_id
+              AND n.provider=l.provider AND n.remote_id=l.remote_id
+            WHERE l.organization_id=? AND l.document_id=? AND l.document_uuid=?
+            ORDER BY l.provider,a.display_name,l.id''',
+            (organization_id, document_id, document.public_uuid))
+        results=[]
+        for row in rows:
+            item=dict(row)
+            version=item['version'] or item['modified_at']
+            if item['job_status'] in ('ERROR','UNCERTAIN'):
+                item['sync_state']='Operação suspensa'
+            elif item['job_status'] in ('PENDING','RUNNING','RETRY'):
+                item['sync_state']='Operação pendente'
+            elif item['status']!='VERIFIED' or item['catalog_status']!='ACTIVE':
+                item['sync_state']='Verificação necessária'
+            elif not version or version!=item['remote_version'] or item['verified_sha256']!=document.checksum:
+                item['sync_state']='Conflito ou versão não verificada'
+            else:
+                item['sync_state']='Verificada'
+            results.append(item)
+        return results
+
+    def _assert_no_replica_conflict(self, document_id: int) -> None:
+        """Stop changes when a linked replica is known to be unresolved."""
+        active=self.database.fetch_one('''SELECT 1 FROM document_sync_events WHERE organization_id=?
+            AND document_id=? AND status IN ('PENDING','RUNNING','SUSPENDED','CONFLICT') LIMIT 1''',
+            (self.active_organization_id,document_id))
+        if active:
+            raise InvalidDocumentError('Existe uma operação documental pendente para este documento.')
+        row=self.database.fetch_one('''SELECT 1 FROM document_cloud_links l
+            JOIN documents d ON d.id=l.document_id AND d.organization_id=l.organization_id
+              AND d.public_uuid=l.document_uuid
+            LEFT JOIN remote_catalog_nodes n ON n.organization_id=l.organization_id
+              AND n.mount_id=l.mount_id AND n.cloud_account_id=l.cloud_account_id
+              AND n.provider=l.provider AND n.remote_id=l.remote_id
+            WHERE l.organization_id=? AND l.document_id=? AND (
+              l.status!='VERIFIED' OR n.id IS NULL OR n.status!='ACTIVE'
+              OR COALESCE(n.version,n.modified_at,'')='' OR l.remote_version IS NULL
+              OR COALESCE(n.version,n.modified_at,'')!=l.remote_version
+              OR COALESCE(d.checksum,'')!=l.verified_sha256
+              OR EXISTS (SELECT 1 FROM sync_jobs j WHERE j.organization_id=l.organization_id
+                AND j.cloud_account_id=l.cloud_account_id AND j.remote_id=l.remote_id
+                AND j.operation='DELETE_REPLICA'
+                AND j.id=(SELECT MAX(j2.id) FROM sync_jobs j2
+                  WHERE j2.organization_id=j.organization_id AND j2.cloud_account_id=j.cloud_account_id
+                  AND j2.remote_id=j.remote_id AND j2.operation=j.operation)
+                AND j.status IN ('PENDING','RUNNING','RETRY','UNCERTAIN','ERROR'))
+            ) LIMIT 1''',(self.active_organization_id,document_id))
+        if row:
+            raise InvalidDocumentError('Documento com réplica divergente ou operação suspensa; resolva o conflito antes de alterá-lo.')
+
     def import_destinations(self, allowed_organization_ids=None):
         from app.errors.auth_exceptions import AuthenticationError
         allowed = None if allowed_organization_ids is None else set(allowed_organization_ids)
@@ -255,11 +324,14 @@ class DocumentService:
         )
 
     @document_mutation
-    def rename_document(self, document_id: int, new_name: str) -> DocumentModel:
+    def rename_document(self, document_id: int, new_name: str, *, expected_updated_at: str | None = None) -> DocumentModel:
         self._require("document.update")
+        self._assert_no_replica_conflict(document_id)
         entity = self.document_repository.find_by_id(document_id, self.active_organization_id)
         if entity is None or entity.status != "ACTIVE":
             raise InvalidDocumentError("Documento não encontrado.")
+        if expected_updated_at is not None and entity.updated_at != expected_updated_at:
+            raise InvalidDocumentError("O documento foi alterado por outra operação. Atualize os dados antes de continuar.")
         clean = " ".join(new_name.split())
         if not clean or len(clean) > 255 or Path(clean).name != clean:
             raise InvalidDocumentError("Informe um nome de documento válido.")
@@ -316,6 +388,7 @@ class DocumentService:
     @document_mutation
     def delete_document(self, document_id: int) -> bool:
         self._require("document.delete")
+        self._assert_no_replica_conflict(document_id)
         entity = self.document_repository.find_by_id(document_id, self.active_organization_id)
         if entity is None:
             return False
@@ -525,6 +598,7 @@ class DocumentService:
     @document_mutation
     def move_document(self, document_id: int, folder_id: int | None) -> DocumentModel:
         self._require("document.update")
+        self._assert_no_replica_conflict(document_id)
         if folder_id is not None:
             folder = self.folder_service.repository.find_by_id(folder_id, self.active_organization_id)
             if folder is None or folder.status != "ACTIVE":
@@ -629,4 +703,4 @@ class DocumentService:
 
     @staticmethod
     def _now() -> str:
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")

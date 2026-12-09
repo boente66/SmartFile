@@ -126,15 +126,18 @@ class DeliveryHttpServer:
             def _validate_peer(self, protocol):
                 delivery=service.deliveries.find_by_protocol(protocol)
                 if delivery is None: raise ValueError("Protocolo não encontrado.")
-                self._validate_instance(delivery.sender_instance_id)
+                self._validate_instance(delivery.sender_instance_id, delivery.organization_id)
             def _validate_receipt_peer(self, protocol):
                 delivery=service.deliveries.find_by_protocol(protocol)
                 if delivery is None: raise ValueError("Protocolo não encontrado.")
                 if delivery.direction != "OUTGOING":
                     raise ValueError("Direção do comprovante inválida.")
-                self._validate_instance(delivery.recipient_instance_id)
-            def _validate_instance(self, expected):
+                self._validate_instance(delivery.recipient_instance_id, delivery.organization_id)
+            def _validate_instance(self, expected, organization_id=None):
                 if self.headers.get("X-SmartFile-Instance") != expected: raise ValueError("Identidade da instalação remetente inválida.")
+                peer = service.instances.repository.find_by_instance_id(expected)
+                if peer is None or peer.is_local or not peer.enabled or (organization_id is not None and peer.organization_id != organization_id):
+                    raise ValueError("Instalação não autorizada ou desativada.")
             def _body_json(self):
                 length=int(self.headers.get("Content-Length","0"))
                 if length < 0 or length > 1024*1024: raise ValueError("Payload de metadados excede o limite.")

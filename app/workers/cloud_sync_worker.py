@@ -36,6 +36,8 @@ class CloudSyncWorker(QThread):
                 self.organization_id,
             )
             self.progress.emit(5, "Preparando sincronização")
+            begin = getattr(self.sync_service, 'begin_account_sync', None)
+            account_id = begin(self.organization_id) if begin else None
             changes = self.sync_service.sync_changes(
                 self.organization_id,
                 lambda value, message: self.progress.emit(value, message),
@@ -56,6 +58,9 @@ class CloudSyncWorker(QThread):
                     raise CloudError(
                         "A fila excedeu o limite seguro de operações por sincronização."
                     )
+            finish = getattr(self.sync_service, 'finish_account_sync', None)
+            if finish:
+                finish(self.organization_id, account_id)
             self.progress.emit(100, "Sincronização concluída")
             result = {"changes": changes, "jobs": processed}
         except (CloudAuthenticationError, CloudTokenExpiredError) as exc:

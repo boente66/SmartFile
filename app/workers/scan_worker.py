@@ -18,6 +18,7 @@ class ScanWorker(QThread):
         try:
             self.progress.emit(10, "Iniciando digitalização")
             image = ScanService.scan_page(self.config)
+            image.info["detected_color"] = ScanService.describe_color(image)
             self.progress.emit(100, "Página digitalizada")
             self.succeeded.emit(image)
         except Exception as exc:

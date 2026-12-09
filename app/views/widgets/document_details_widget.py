@@ -81,6 +81,7 @@ class DocumentDetailsWidget(QFrame):
             ("last_synced_at", "Última sincronização"),
             ("remote_id", "ID remoto"),
             ("remote_version", "Versão remota"),
+            ("replicas", "Locais vinculados"),
         )
         for key, caption in fields:
             value = QLabel("—")
@@ -171,6 +172,16 @@ class DocumentDetailsWidget(QFrame):
         }
         for key, value in values.items():
             self._value_labels[key].setText(str(value) if value else "—")
+        self._value_labels['replicas'].setText('—')
+
+    def set_replicas(self, replicas):
+        lines=[]
+        for item in replicas:
+            account=item.get('display_name') or item.get('email') or str(item['cloud_account_id'])
+            location=item.get('logical_path') or item.get('remote_root_name') or '—'
+            version=item.get('remote_version') or '—'
+            lines.append(f"{item['provider']} · {account}\n{location} · {item['sync_state']}\nVersão verificada: {version}")
+        self._value_labels['replicas'].setText('\n\n'.join(lines) if lines else 'Nenhuma réplica vinculada')
 
     def apply_permissions(self, context):
         self._context = context

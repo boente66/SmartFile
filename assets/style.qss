@@ -879,8 +879,8 @@ QWidget#registrationPage QComboBox:focus,
 QWidget#registrationPage QTextEdit:focus { border: 2px solid #159b46; }
 QLabel#passwordRequirements { color: #415066; font-size: 12px; padding-top: 6px; }
 QLabel#passwordStrengthLabel { color: #167e3b; font-weight: 700; padding-left: 8px; }
-QFrame#avatarPanel { background: transparent; min-width: 230px; }
-QLabel#avatarPreview { background: #edf9f1; color: #159b46; border: 2px solid #169b45; border-radius: 85px; font-size: 38px; font-weight: 800; }
+QFrame#avatarPanel { background: transparent; min-width: 160px; }
+QLabel#avatarPreview { background: #edf9f1; color: #159b46; border: 2px solid #169b45; border-radius: 56px; font-size: 32px; font-weight: 800; }
 QPushButton#avatarChooseButton { background: #ffffff; color: #138b3f; border: 1px solid #cdd5df; min-height: 42px; font-weight: 600; }
 QPushButton#avatarRemoveButton { background: #ffffff; color: #dc2626; border: 1px solid #cdd5df; min-height: 42px; font-weight: 600; }
 QRadioButton#templateCard { font-size: 14px; line-height: 1.4; padding: 16px; }
@@ -1026,3 +1026,22 @@ QPushButton#remoteMountButton {
 QPushButton#remoteMountButton:hover { background: #d8efdf; border-color: #279153; }
 QPushButton#remoteMountButton[inventoryStatus="SCANNING"] { background: #eaf2ff; border-color: #7aa7ef; }
 QPushButton#remoteMountButton[inventoryStatus="ERROR"] { background: #fff0f0; border-color: #e79b9b; }
+
+/* Central de configurações */
+QDialog#settingsCenter { background: #f5f8f6; }
+QListWidget#settingsCategories { background: #ffffff; border: 1px solid #dce8e0; border-radius: 10px; padding: 6px; outline: none; }
+QListWidget#settingsCategories::item { padding: 9px 8px; border-radius: 6px; color: #273a30; }
+QListWidget#settingsCategories::item:selected { background: #e1f5e8; color: #116a34; }
+QDialog#settingsCenter QScrollArea { background: #ffffff; border: 1px solid #dce8e0; border-radius: 10px; }
+QDialog#settingsCenter QScrollArea > QWidget > QWidget { background: #ffffff; }
+QDialog#settingsCenter QLabel#settingsAccountAvatar { background: #edf9f1; color: #159b46; border: 2px solid #169b45; border-radius: 36px; font-size: 22px; font-weight: 800; }
+QDialog#settingsCenter QLabel#settingsAccountCaption { color: #667387; font-size: 12px; font-weight: 600; }
+QDialog#settingsCenter QLabel#settingsAccountValue { color: #172033; font-size: 14px; }
+QDialog#settingsCenter QPushButton#settingsAccount_profile,
+QDialog#settingsCenter QPushButton#settingsAccount_password,
+QDialog#settingsCenter QPushButton#settingsAccount_recovery,
+QDialog#settingsCenter QPushButton#settingsAccount_sessions { background: #ffffff; color: #176d39; border: 1px solid #b9d7c2; border-radius: 7px; padding: 9px 14px; font-weight: 600; }
+QDialog#settingsCenter QPushButton#settingsAccount_profile:hover,
+QDialog#settingsCenter QPushButton#settingsAccount_password:hover,
+QDialog#settingsCenter QPushButton#settingsAccount_recovery:hover,
+QDialog#settingsCenter QPushButton#settingsAccount_sessions:hover { background: #edf9f1; }

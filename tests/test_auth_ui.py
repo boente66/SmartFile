@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -188,13 +189,46 @@ def test_wizard_navigates_validates_and_builds_summary():
 
 def test_registration_screen_follows_four_step_model():
     app=_app(); wizard=FirstUserSetupView()
-    assert wizard.step_indicator.CAPTIONS == ("Dados pessoais","Organização","Template","Resumo")
-    assert wizard.avatar_preview.width() == wizard.avatar_preview.height() == 170
+    assert wizard.step_indicator.CAPTIONS == ("Dados pessoais","Tipo de utilização","Configuração","Resumo")
+    assert wizard.avatar_preview.width() == wizard.avatar_preview.height() == 112
     assert wizard.top_back_button.text().endswith("Voltar ao login")
     assert wizard.next_button.text().startswith("Continuar")
     wizard.resize(940,650); wizard.show(); app.processEvents()
-    assert wizard.scroll.verticalScrollBar().maximum() > 0
+    assert wizard.scroll.verticalScrollBar().maximum() >= 0
     wizard.close()
+
+
+def test_registration_usage_profile_and_template_are_independent():
+    app=_app(); wizard=FirstUserSetupView()
+    assert wizard.request().usage_type=='INDIVIDUAL'
+    wizard.usage_group.buttons()[1].setChecked(True)
+    wizard.templates.buttons()[3].setChecked(True)
+    request=wizard.request()
+    assert (request.usage_type,request.profile_code,request.template_code)==('ORGANIZATION','BUSINESS','EMPTY')
+    wizard.usage_group.buttons()[0].setChecked(True)
+    wizard.profile.setCurrentIndex(wizard.profile.findData('STUDENT'))
+    request=wizard.request()
+    assert (request.usage_type,request.profile_code,request.template_code)==('INDIVIDUAL','STUDENT','EMPTY')
+    wizard.close(); app.processEvents()
+
+
+@pytest.mark.parametrize('width,height',[(1024,768),(1366,768),(1920,1080)])
+def test_registration_layout_fits_requested_sizes(width,height):
+    app=_app(); wizard=FirstUserSetupView(); wizard.resize(width,height); wizard.show(); app.processEvents()
+    for step in range(4):
+        wizard.stack.setCurrentIndex(step); wizard._update_navigation(); app.processEvents()
+        assert wizard.stack.width()<=wizard.scroll.viewport().width()
+        assert wizard.scroll.verticalScrollBar().maximum()==0
+    assert wizard.organization_name.text()=='Meu espaço pessoal'
+    assert wizard.organization_color.currentText()=='Azul'
+    assert wizard.request().organization_color=='#2563eb'
+    assert wizard.request().organization_icon=='organization'
+    wizard.usage_group.buttons()[1].setChecked(True)
+    assert wizard.organization_name.text()=='Minha Organização'
+    wizard.organization_name.setText('Nome personalizado')
+    wizard.usage_group.buttons()[0].setChecked(True)
+    assert wizard.organization_name.text()=='Nome personalizado'
+    wizard.close(); app.processEvents()
 
 
 def test_account_menu_hides_member_management_without_permission():

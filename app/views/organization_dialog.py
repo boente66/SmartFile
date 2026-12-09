@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QTextEdit,
     QVBoxLayout,
 )
@@ -93,6 +94,14 @@ class OrganizationDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+        self._initial_values = self.values()
+
+    def reject(self):
+        if self.values() != self._initial_values and QMessageBox.question(
+            self, 'Alterações não salvas', 'Descartar as alterações da organização?'
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        super().reject()
 
     def values(self) -> dict:
         return {

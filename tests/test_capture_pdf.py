@@ -64,6 +64,77 @@ def test_workspace_reorders_abcd_to_dabc_and_materializes_that_order(tmp_path: P
     assert [page.extract_text().strip() for page in reader.pages] == ["D", "A", "B", "C"]
 
 
+def test_unmarked_scanned_page_blocks_pdf_creation(tmp_path: Path):
+    import pytest
+    page = CapturePdfService.page_from_scan(Image.new("RGB", (100, 150), "white"))
+    output = tmp_path / "blocked.pdf"
+    with pytest.raises(ValueError, match="marcação"):
+        CapturePdfService.materialize([page], output)
+    assert not output.exists()
+
+
+def test_color_detection_preserves_original_pixels():
+    from app.services.scan_service import ScanService
+    neutral = Image.new("RGB", (80, 80), "white")
+    colored = Image.new("RGB", (80, 80), "red")
+    assert ScanService.describe_color(neutral).startswith("Tons neutros")
+    assert ScanService.describe_color(colored) == "Colorido"
+    assert colored.getpixel((0, 0)) == (255, 0, 0)
+
+
+def test_geometry_invalidation_is_limited_to_selected_page():
+    class Worker:
+        def __init__(self): self.interrupted = False
+        def requestInterruption(self): self.interrupted = True
+    first, second = Worker(), Worker()
+    controller = CapturePdfController.__new__(CapturePdfController)
+    controller._geometry_generation = 0
+    controller._geometry_page_generation = {}
+    controller._geometry_workers = {first, second}
+    controller._geometry_worker_pages = {first: "a", second: "b"}
+    controller._invalidate_geometry("a")
+    assert first.interrupted and not second.interrupted
+    assert controller._geometry_generation == 0
+    assert controller._geometry_page_generation == {"a": 1}
+
+
+def test_auto_capture_confirms_only_safe_automatic_detection():
+    from types import SimpleNamespace
+    from app.services.document_geometry_service import DocumentGeometryService
+    controller = CapturePdfController.__new__(CapturePdfController)
+    controller.view = SimpleNamespace(auto_capture=SimpleNamespace(isChecked=lambda: True))
+    page = CapturePdfService.page_from_scan(Image.new("RGB", (100, 150), "white"))
+    page.geometry = DocumentGeometryService.from_corners(
+        page.image.size, ((.1, .1), (.9, .1), (.9, .9), (.1, .9)),
+        confidence=.9, detection_status="DETECTED")
+    controller._auto_confirm_page(page)
+    assert page.capture_confirmed
+    page.capture_confirmed = False
+    page.acquisition_damage_risk = True
+    controller._auto_confirm_page(page)
+    assert not page.capture_confirmed
+    page.acquisition_damage_risk = False
+    from dataclasses import replace
+    page.geometry = replace(page.geometry, detection_status="PARTIAL", confidence=.55)
+    controller._auto_confirm_page(page)
+    assert not page.capture_confirmed
+
+
+def test_reenabling_auto_confirms_adjusted_current_page_without_new_scan():
+    from types import SimpleNamespace
+    from app.services.document_geometry_service import DocumentGeometryService
+    controller = CapturePdfController.__new__(CapturePdfController)
+    controller.view = SimpleNamespace(auto_capture=SimpleNamespace(isChecked=lambda: True))
+    page = CapturePdfService.page_from_scan(Image.new("RGB", (100, 150), "white"))
+    page.geometry = DocumentGeometryService.from_corners(page.image.size, ((.1, .1), (.9, .1), (.9, .9), (.1, .9)), confidence=.55)
+    controller.state = CapturePdfWorkspace(pages=[page], current_page=0)
+    controller._show_geometry = lambda: None
+    controller._update_view_state = lambda: None
+    controller._auto_capture_changed(True)
+    assert page.capture_confirmed
+    assert page.geometry.confidence == .55
+
+
 def test_rotation_is_persisted_in_generated_pdf(tmp_path: Path):
     source = make_pdf(tmp_path / "source.pdf", ["ROTATE"])
     state = CapturePdfWorkspace(pages=CapturePdfService.pages_from_pdf(source), current_page=0)
@@ -87,7 +158,13 @@ def test_import_image_open_and_add_pdf_then_extract(tmp_path: Path):
 def test_capture_view_exposes_single_workspace_actions_and_drag_state():
     application = app(); view = CapturePdfView()
     assert view.btn_scan.text() == "Iniciar Digitalização"
-    assert view.btn_ged.text() == "Adicionar ao SmartFile..."
+    assert view.btn_ged.text() == "Adicionar ao GED..."
+    assert not view.crop_preview.isChecked()
+    assert view.scan_panel.isHidden()
+    view.btn_advanced.setChecked(True)
+    assert not view.scan_panel.isHidden()
+    view.btn_advanced.setChecked(False)
+    assert view.scan_panel.isHidden()
     assert view.page_list.dragDropMode().name == "InternalMove"
     assert view.page_list.selectionMode().name == "ExtendedSelection"
     view.set_devices(["Scanner Fake"])
@@ -191,12 +268,12 @@ def test_geometry_results_ignore_clear_removed_page_and_old_generation(tmp_path)
     page=CapturePdfService.page_from_scan(Image.new('RGB',(100,150),'white'))
     controller.state.add_pages([page])
     result=DocumentGeometryService.from_corners(page.image.size,DocumentGeometryService.FULL)
-    controller._geometry_ready((controller._geometry_generation-1,page.id,result))
+    controller._geometry_ready(((controller._geometry_generation-1, 0),page.id,result))
     assert page.geometry is None
-    controller._geometry_ready((controller._geometry_generation,page.id,result))
+    controller._geometry_ready(((controller._geometry_generation, 0),page.id,result))
     assert page.geometry is result
     controller.clear_workspace(confirm=False)
-    controller._geometry_ready((controller._geometry_generation-1,page.id,result))
+    controller._geometry_ready(((controller._geometry_generation-1, 0),page.id,result))
     assert not controller.state.pages
     old_scan=Image.new('RGB',(100,150),'white')
     controller._scan_received(controller._scan_generation-1,old_scan)
@@ -249,13 +326,13 @@ def test_controller_preview_toggle_keeps_geometry_only_for_crop(tmp_path,monkeyp
     geometry=DocumentGeometryService.from_corners(page.image.size,((.1,.1),(.9,.1),(.9,.9),(.1,.9)))
     scheduled=[]
     monkeypatch.setattr(controller,'_schedule_render',lambda:scheduled.append(True))
-    controller._geometry_ready((controller._geometry_generation,page.id,geometry))
+    controller._geometry_ready(((controller._geometry_generation, 0),page.id,geometry))
     assert controller.state.dirty and scheduled
     controller._show_geometry()
-    assert controller.view.preview.image_label.corners is None
-    controller.view.crop_preview.setChecked(False)
-    controller._show_geometry()
     assert controller.view.preview.image_label.corners==geometry.normalized_corners
+    controller.view.crop_preview.setChecked(True)
+    controller._show_geometry()
+    assert controller.view.preview.image_label.corners is None
     controller._reset_geometry()
     assert not CapturePdfService.can_crop(page)
     controller.shutdown()
@@ -280,5 +357,59 @@ def test_save_waits_for_detection_including_shortcut_calls(tmp_path,monkeypatch)
     controller.on_add_to_ged()
     assert len(notices)==4 and not target.exists()
     controller._geometry_finished(pending)
+    assert not controller.view.btn_save.isEnabled()
+    from app.services.document_geometry_service import DocumentGeometryService
+    page.geometry = DocumentGeometryService.from_corners(page.image.size, DocumentGeometryService.FULL)
+    controller._update_view_state()
+    assert not controller.view.btn_save.isEnabled()
+    controller._confirm_capture()
+    assert page.capture_confirmed
     assert controller.view.btn_save.isEnabled()
     controller.shutdown()
+
+
+def test_export_jpeg_uses_confirmed_crop_and_preserves_original(tmp_path):
+    from app.services.document_geometry_service import DocumentGeometryService
+    image = Image.new('RGB', (400, 300), 'white')
+    page = CapturePdfService.page_from_scan(image)
+    page.geometry = DocumentGeometryService.from_corners(
+        image.size, ((.1, .1), (.9, .1), (.9, .9), (.1, .9)),
+        confidence=.55, detection_status='MANUAL')
+    page.capture_confirmed = True
+    result = CapturePdfService.export_jpegs([page], tmp_path / 'capture.jpg')
+    with Image.open(result[0]) as exported:
+        assert exported.format == 'JPEG'
+        assert 300 <= exported.width <= 330
+        assert 230 <= exported.height <= 250
+    assert page.image.size == (400, 300)
+
+
+def test_jpeg_multiple_pages_pdf_render_and_invalid_scan(tmp_path):
+    import pytest
+    pages = CapturePdfService.pages_from_pdf(make_pdf(tmp_path / 'source.pdf', ['A', 'B']))
+    outputs = CapturePdfService.export_jpegs(pages, tmp_path / 'pages.jpg')
+    assert [path.name for path in outputs] == ['pages_001.jpg', 'pages_002.jpg']
+    with Image.open(outputs[0]) as image:
+        assert image.width > 900 and image.height > 1200
+    with pytest.raises(FileExistsError):
+        CapturePdfService.export_jpegs(pages, tmp_path / 'pages.jpg')
+    scan = CapturePdfService.page_from_scan(Image.new('RGB', (100, 100)))
+    with pytest.raises(ValueError, match='marcação'):
+        CapturePdfService.export_jpegs([pages[0], scan], tmp_path / 'invalid.jpg')
+    assert not (tmp_path / 'invalid_001.jpg').exists()
+
+
+def test_save_dialog_jpeg_warns_before_emitting(monkeypatch, tmp_path):
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+    app(); view = CapturePdfView()
+    view.page_list.addItems(['1', '2'])
+    emitted = []
+    view.save_requested.connect(emitted.append)
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *args: (str(tmp_path / 'doc.pdf'), 'Imagem JPEG (*.jpg)'))
+    monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.No)
+    view._choose_save()
+    assert not emitted
+    monkeypatch.setattr(QMessageBox, 'question', lambda *args: QMessageBox.StandardButton.Yes)
+    view._choose_save()
+    assert emitted == [str(tmp_path / 'doc.jpg')]
+    view.close()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 from datetime import datetime, timezone
@@ -11,6 +12,8 @@ from app.errors.persistence_exceptions import StorageError
 from app.models.stored_document import StoredDocument
 from app.utils.atomic_output import atomic_output
 from app.system.app_paths import AppPaths
+
+logger = logging.getLogger(__name__)
 
 
 class DocumentStorageService:
@@ -144,5 +147,5 @@ class DocumentStorageService:
             try:
                 if path.exists() and path.is_file():
                     path.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.warning("Falha ao remover arquivo temporário gerenciado (erro %s).", exc.errno)

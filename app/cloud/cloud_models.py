@@ -117,6 +117,10 @@ class SyncJob:
     last_error: str | None = None
     created_at: str = ""
     updated_at: str = ""
+    organization_id: int | None = None
+    cloud_account_id: int | None = None
+    mount_id: int | None = None
+    remote_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -48,6 +48,8 @@ class CapturePdfController:
         self._render_pending = False
         self._geometry_workers = set()
         self._geometry_generation = 0
+        self._geometry_page_generation = {}
+        self._geometry_worker_pages = {}
         self._scan_generation = 0
         self._connect_signals()
         self.workspace.register_view("capture_pdf", self.view)
@@ -57,6 +59,8 @@ class CapturePdfController:
     def _connect_signals(self) -> None:
         self.view.crop_preview.toggled.connect(lambda _checked: self._schedule_render())
         self.view.geometry_changed.connect(self._manual_geometry)
+        self.view.confirm_capture_requested.connect(self._confirm_capture)
+        self.view.auto_capture.toggled.connect(self._auto_capture_changed)
         self.view.detect_requested.connect(lambda: self._detect_page(self._current_page(), force=True))
         self.view.reset_geometry_requested.connect(self._reset_geometry)
         self.view.output_format_changed.connect(self._output_format)
@@ -125,7 +129,6 @@ class CapturePdfController:
         except Exception as exc:
             QMessageBox.warning(self.view, "Scanner", ScanService.friendly_error(exc, values.get("source")))
             return
-        self._invalidate_geometry()
         self._scan_generation += 1
         worker = ScanWorker(config)
         self._scan_worker = worker
@@ -290,9 +293,9 @@ class CapturePdfController:
             QMessageBox.information(self.view, "Enquadramento", "Aguarde a detecção de bordas e a atualização da prévia antes de salvar.")
             return
         if not self.state.pages:
-            QMessageBox.warning(self.view, "Salvar PDF", "Nenhuma página disponível.")
+            QMessageBox.warning(self.view, "Salvar como", "Nenhuma página disponível.")
             return
-        self._materialize_to(Path(path), self.state.pages, "Salvar PDF", reopen=True)
+        self._materialize_to(Path(path), self.state.pages, "Salvar como", reopen=True)
 
     def on_split_pdf(self, directory: str) -> None:
         if not self._allow_tools():return
@@ -309,6 +312,7 @@ class CapturePdfController:
         def task(progress, cancelled):
             outputs = []
             try:
+                CapturePdfService.validate_pages(snapshot)
                 target.mkdir(parents=True, exist_ok=True)
                 for index, page in enumerate(snapshot, start=1):
                     if cancelled():
@@ -350,19 +354,23 @@ class CapturePdfController:
                 progress(10, "Preparando páginas")
                 if cancelled():
                     raise InterruptedError
-                result = CapturePdfService.materialize(snapshot, output)
-                self.document_service.record_output(result,source_paths,
-                    action='SCAN' if source_type=='SCANNER' else 'CREATE',
-                    public_uuid=document_uuid,source_type=source_type)
-                progress(100, "PDF gerado")
-                return result
+                if output.suffix.lower() in {".jpg", ".jpeg"}:
+                    results = CapturePdfService.export_jpegs(snapshot, output)
+                else:
+                    results = [CapturePdfService.materialize(snapshot, output)]
+                for result in results:
+                    self.document_service.record_output(result,source_paths,
+                        action='SCAN' if source_type=='SCANNER' else 'CREATE',
+                        public_uuid=document_uuid,source_type=source_type)
+                progress(100, "Arquivo(s) gerado(s)")
+                return results
             finally:
                 CapturePdfService.close_pages(snapshot)
 
-        def succeeded(result: Path) -> None:
-            QMessageBox.information(self.view, title, f"PDF salvo com sucesso:\n{result}")
+        def succeeded(results: list[Path]) -> None:
+            QMessageBox.information(self.view, title, "Arquivo(s) salvo(s) com sucesso:\n" + "\n".join(str(result) for result in results))
             if reopen:
-                self.state.output_name = result.stem
+                self.state.output_name = output.stem
                 self.state.dirty = False
                 self._update_view_state()
 
@@ -532,14 +540,19 @@ class CapturePdfController:
     def _current_page(self):
         return self.state.pages[self.state.current_page] if 0 <= self.state.current_page < len(self.state.pages) else None
 
-    def _invalidate_geometry(self):
-        self._geometry_generation += 1
-        for worker in self._geometry_workers: worker.requestInterruption()
+    def _invalidate_geometry(self, page_id=None):
+        if page_id is None:
+            self._geometry_generation += 1
+            for worker in self._geometry_workers: worker.requestInterruption()
+        else:
+            self._geometry_page_generation[page_id] = self._geometry_page_generation.get(page_id, 0) + 1
+            for worker, worker_page in self._geometry_worker_pages.items():
+                if worker_page == page_id: worker.requestInterruption()
 
     def _detect_page(self, page, force=False):
         if page is None or page.image is None or self._operation_worker is not None or (page.geometry is not None and not force): return
-        if force: self._invalidate_geometry()
-        generation = self._geometry_generation
+        if force: self._invalidate_geometry(page.id)
+        generation = (self._geometry_generation, self._geometry_page_generation.get(page.id, 0))
         page_id = page.id
         original = page.image.copy()
         dpi, source, area = page.scan_dpi, page.measurement_source, page.physical_area_mm
@@ -551,6 +564,7 @@ class CapturePdfController:
             finally: original.close()
         worker = CapturePdfWorker(task)
         self._geometry_workers.add(worker)
+        self._geometry_worker_pages[worker] = page_id
         worker.succeeded.connect(self._geometry_ready)
         worker.failed.connect(lambda message: logger.warning("geometry.failed %s", message))
         worker.finished.connect(lambda w=worker: self._geometry_finished(w))
@@ -560,19 +574,41 @@ class CapturePdfController:
 
     def _geometry_finished(self, worker):
         self._geometry_workers.discard(worker)
+        self._geometry_worker_pages.pop(worker, None)
         if not self._closing:self._update_view_state()
 
     def _geometry_ready(self, payload):
         generation, page_id, result = payload
-        if generation != self._geometry_generation: return
+        if generation != (self._geometry_generation, self._geometry_page_generation.get(page_id, 0)): return
         page = next((p for p in self.state.pages if p.id == page_id), None)
         if page is None: return
         start = perf_counter()
         page.geometry = result
+        page.capture_confirmed = False
+        page.acquisition_damage_risk = page.acquisition_damage_risk or "visible_edge_extrapolates_outside_capture" in result.boundary_evidence
+        self._auto_confirm_page(page)
         self.state.dirty = True
         self._schedule_render()
         logger.info("geometry.result preview=%s detection_ms=%.2f application_ms=%.2f", result.analysis_resolution,
                     result.detection_ms, (perf_counter()-start)*1000)
+
+    def _auto_confirm_page(self, page):
+        if (self.view.auto_capture.isChecked() and page.source_kind == "SCAN"
+                and page.geometry and page.geometry.detection_status == "DETECTED"
+                and not page.acquisition_damage_risk and CapturePdfService.can_crop(page)):
+            page.capture_confirmed = True
+
+    def _auto_capture_changed(self, enabled):
+        if enabled:
+            for page in self.state.pages:
+                self._auto_confirm_page(page)
+                if (page is self._current_page() and page.source_kind == "SCAN" and page.geometry
+                        and page.geometry.detection_status == "MANUAL"
+                        and not page.acquisition_damage_risk
+                        and CapturePdfService.can_crop(page)):
+                    page.capture_confirmed = True
+        self._show_geometry()
+        self._update_view_state()
 
     def _show_geometry(self):
         page = self._current_page()
@@ -588,7 +624,25 @@ class CapturePdfController:
         self.view.preview.set_geometry(overlay)
         description = geometry.description() if geometry else ""
         if geometry:
-            description += "\nRecorte aplicado à saída." if CapturePdfService.can_crop(page) else "\nRecorte não aplicado: revise as bordas; saída preserva a área original."
+            description += "\nRecorte aplicado à saída." if CapturePdfService.can_crop(page) else ("\nRevise as bordas antes de salvar." if page.source_kind == "SCAN" else "\nRecorte não aplicado; a área original será preservada.")
+            description += f"\nConfiança: {geometry.confidence * 100:.0f}%"
+            if page.scan_dpi:
+                description += f"\nResolução: {page.scan_dpi} dpi"
+            if page.detected_color:
+                description += f"\nCor: {page.detected_color}"
+        valid = bool(page and CapturePdfService.can_crop(page))
+        if page and page.source_kind == "PDF":
+            self.view.geometry_status.setText("Página PDF existente")
+            self.view.page_validation_label.setText("Recorte não exigido para PDF existente")
+        else:
+            self.view.geometry_status.setText("Marcação utilizável" if valid else "Marcação aguardando revisão")
+            if page and page.source_kind == "SCAN" and page.acquisition_damage_risk:
+                validation = "Possível conteúdo fora da imagem; digitalize novamente"
+            elif page and page.source_kind == "SCAN" and valid:
+                validation = "Captura confirmada" if page.capture_confirmed else "Confirme a marcação em Capturar"
+            else:
+                validation = "Marcação utilizável para recorte" if valid else ("Revise as bordas antes de salvar" if page and page.source_kind == "SCAN" else "Revise as bordas para aplicar o recorte")
+            self.view.page_validation_label.setText(validation)
         self.view.geometry_label.setText(description)
 
     def _manual_geometry(self, corners):
@@ -598,19 +652,40 @@ class CapturePdfController:
         try:
             geometry = DocumentGeometryService.from_corners(page.image.size, corners,
                 dpi=page.scan_dpi, measurement_source=page.measurement_source,
-                physical_area_mm=page.physical_area_mm)
+                physical_area_mm=page.physical_area_mm,
+                confidence=page.geometry.confidence if page.geometry else 0.0)
         except (ValueError, OSError): return
-        self._invalidate_geometry()
+        self._invalidate_geometry(page.id)
         page.geometry = geometry
+        page.capture_confirmed = False
         self.state.dirty = True
         self._show_geometry()
         self._schedule_render()
 
+    def _confirm_capture(self):
+        page = self._current_page()
+        if page is None or page.source_kind != "SCAN":
+            return
+        if self._geometry_workers or self._render_worker is not None or self._render_pending:
+            QMessageBox.information(self.view, "Capturar", "Aguarde o processamento da página.")
+            return
+        if not CapturePdfService.can_crop(page):
+            QMessageBox.warning(self.view, "Capturar", "Revise as bordas antes de confirmar a captura.")
+            return
+        if page.acquisition_damage_risk:
+            QMessageBox.warning(self.view, "Capturar", "Há evidência de possível conteúdo fora da imagem. Digitalize novamente.")
+            return
+        page.capture_confirmed = True
+        self.state.dirty = True
+        self._show_geometry()
+        self._update_view_state()
+
     def _reset_geometry(self):
         page = self._current_page()
         if page is None or self._operation_worker is not None: return
-        self._invalidate_geometry()
+        self._invalidate_geometry(page.id)
         page.geometry = None
+        page.capture_confirmed = False
         if page.image is not None:
             page.geometry = DocumentGeometryService.from_corners(page.image.size, DocumentGeometryService.FULL, confidence=0, detection_status="NOT_DETECTED")
         self.state.dirty = True
@@ -632,10 +707,17 @@ class CapturePdfController:
 
     def _set_busy(self, busy: bool) -> None:
         self.view.set_document_state(self.state.output_name, len(self.state.pages), busy or bool(self._geometry_workers) or self._render_worker is not None or self._render_pending)
+        self._update_validation_state()
 
     def _update_view_state(self) -> None:
         busy = self._operation_worker is not None or self._scan_worker is not None or bool(self._geometry_workers) or self._render_worker is not None or self._render_pending
         self.view.set_document_state(self.state.output_name, len(self.state.pages), busy)
+        self._update_validation_state()
+
+    def _update_validation_state(self) -> None:
+        pending = sum(page.source_kind == "SCAN" and (not CapturePdfService.can_crop(page) or not page.capture_confirmed or page.acquisition_damage_risk)
+                      for page in self.state.pages)
+        self.view.set_validation_state(pending)
 
     def _show_progress(self, value: int, message: str) -> None:
         self.view.set_status(f"{message} {value}%")

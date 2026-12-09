@@ -101,7 +101,7 @@ def _http_status_error(
         return CloudAuthenticationError(
             "A autorização da nuvem expirou ou foi removida. Conecte novamente sua conta."
         )
-    if status == 409:
+    if status in (409, 412):
         return CloudConflictError("O provedor informou um conflito remoto.")
     quota_markers = (
         b"quota", b"storagelimit", b"storagequota", b"insufficientstorage",
