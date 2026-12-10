@@ -125,6 +125,14 @@ class StudioService:
         _, snapshot = self._snapshot(bindings)
         return pattern.resolve_bindings(snapshot)
 
+    def inspect(self, source, bindings, folder_id):
+        self.require("studio.test")
+        pattern = DocumentPattern(source)
+        augmented = dict(bindings)
+        augmented.setdefault(folder_id, {"indexes": {}, "destination": False, "inherit": True})
+        _, snapshot = self._snapshot(augmented)
+        return pattern.effective_indexes(snapshot, folder_id)
+
     def simulate(self, source, bindings, code):
         self.require("studio.test")
         pattern = DocumentPattern(source)

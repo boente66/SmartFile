@@ -227,10 +227,8 @@ class DocumentPattern:
                 _fail(rule.get("message") or "Condição de validação não satisfeita.")
         return result
 
-    def resolve_bindings(self, folders):
-        """Valida snapshot de vínculos e retorna chave -> (ID, origem por índice).
-        Herança acumula índices; sobrescrita conflitante não é permitida.
-        """
+    def _resolve_indexes(self, folders):
+        """Valida árvore e acumula índices próprios com as respectivas origens."""
         by_id = {}
         for folder in folders:
             if not isinstance(folder, FolderBinding) or not isinstance(folder.folder_id, str) or not folder.folder_id or folder.folder_id in by_id:
@@ -268,9 +266,23 @@ class DocumentPattern:
                 values[name], origins[name] = value, folder_id
             cache[folder_id] = (values, origins)
             return cache[folder_id]
+        for folder_id in by_id:
+            effective(folder_id, set())
+        return by_id, cache
+
+    def effective_indexes(self, folders, folder_id):
+        _, cache = self._resolve_indexes(folders)
+        if folder_id not in cache:
+            _fail("Pasta não encontrada no escopo.")
+        values, origins = cache[folder_id]
+        return values.copy(), origins.copy()
+
+    def resolve_bindings(self, folders):
+        """Valida destinos explícitos e retorna chave -> (ID, origem por índice)."""
+        by_id, cache = self._resolve_indexes(folders)
         destinations = {}
         for folder in by_id.values():
-            values, origins = effective(folder.folder_id, set())
+            values, origins = cache[folder.folder_id]
             if not folder.destination:
                 continue
             if any(k not in values for k in self.classification):

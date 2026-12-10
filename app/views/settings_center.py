@@ -48,7 +48,12 @@ class SettingsCenter(QDialog):
             if allowed('department.view'):
                 self._page('Departamentos', 'organization', 'Departamentos', 'Gerencie setores e seus integrantes.', [('Gerenciar departamentos', 'departments')])
             self._page('Permissões', 'lock', 'Permissões', 'Os papéis e permissões são gerenciados junto aos colaboradores.', [('Gerenciar permissões', 'members')])
-        self._page('Configuração documental', 'documents', 'Configuração documental', 'Não há configurações adicionais disponíveis nesta entrega.', [])
+        if not individual and features.has('access_control') and allowed('studio.view') and 'studio' in actions:
+            self._page('Configuração documental', 'documents', 'SmartFile Studio',
+                       'Configure padrões JSON e ensaie a classificação documental sem alterar o acervo.',
+                       [('Abrir SmartFile Studio', 'studio')])
+        else:
+            self._page('Configuração documental', 'documents', 'Configuração documental', 'Não há configurações adicionais disponíveis nesta entrega.', [])
         if features.has('cloud_sync') and allowed('cloud.configure_provider'):
             self._page('Armazenamento e nuvem', 'cloud_sync', 'Instalação e nuvem', 'As credenciais do aplicativo são compartilhadas nesta instalação.', [('Configurar provedor', 'provider')])
         if context.is_system_admin():

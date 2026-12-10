@@ -46,6 +46,7 @@ class AccountController:
             'recovery': self.regenerate_recovery_codes, 'sessions': self.show_sessions,
             'members': lambda: self.manage_members(context.active_organization.id),
             'departments': self.manage_departments,
+            'studio': self.open_studio,
             'provider': self.configure_provider, 'backup': self.create_backup,
             'restore': self.inspect_backup,
         }
@@ -55,6 +56,17 @@ class AccountController:
         SettingsCenter(context, features, actions, self.main_view,
                        preferences=UserPreferencesService(self.auth.database, context),
                        language=language_manager()).exec()
+
+    def open_studio(self):
+        from app.services.studio_service import StudioService
+        from app.views.studio_view import StudioView
+        context = self.auth.session_context
+        try:
+            service = StudioService(self.auth.database, context, context.active_organization.id)
+            service.require('studio.view')
+            StudioView(service, self.main_view).exec()
+        except Exception as exc:
+            QMessageBox.warning(self.main_view, "SmartFile Studio", str(exc))
 
     def manage_departments(self):
         context = self.auth.session_context

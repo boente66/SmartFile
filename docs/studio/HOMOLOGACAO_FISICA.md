@@ -11,19 +11,21 @@ Estado inicial: **pendente de execução local**. Usar cópia de desenvolvimento
 
 ## Testes do núcleo disponível
 
-- `python -m pytest -q tests/test_document_pattern_engine.py`
+- `python -m pytest -q tests/test_document_pattern_engine.py tests/test_studio_service.py tests/test_studio_view.py tests/test_settings_center.py`
 - `python -m compileall -q app/services/document_pattern_engine.py`
 - `python -m pytest -q` (na configuração de testes existente; em ambiente sem display utilizar QT_QPA_PLATFORM=offscreen conforme necessidade).
 - Conferir os exemplos: SP 65_RH_2_001058_01112026_01122026 -> sp-rh-2; MG 70_RH_3_001058_01112026_01122026 -> mg-rh-3. Matrícula mantém 001058.
 - Rejeitar datas inválidas, intervalo invertido, tipo inexistente, código incompleto, separador dentro do texto, chave duplicada, ciclo, ausência de destino.
 
-## Após os próximos commits de integração (ainda indisponíveis)
+## Cenários físicos do editor e da integração
+
+ST-F01 a ST-F05 e ST-F11 (troca de sessão) estão disponíveis para tentativa na entrega de rascunhos; publicação e GED operacional (ST-F06 a ST-F10) ainda dependem de implementação. ST-F12 exige build e instalação locais. A migração 31 deve ser testada em cópia do banco beta.11; confirme PRAGMA user_version e a persistência de rascunhos após reinício. Verifique também restauração de backup contendo rascunhos e recuperação após falha de gravação.
 
 | ID | Cenário | Resultado esperado | Status |
 |---|---|---|---|
 | ST-F01 | Abrir Studio pela Central com administrador autorizado | Janela abre na organização ativa | Pendente |
 | ST-F02 | Entrar como operador sem privilégio; tentar acesso direto | UI e serviço negam | Pendente |
-| ST-F03 | Editar JSON, alterar tema e idioma, redimensionar janela | Editor legível, sem perda de rascunho | Pendente |
+| ST-F03 | Editar JSON, alterar tema e idioma, redimensionar janela | Editor legível, sem perda de rascunho; registrar traduções pendentes | Pendente |
 | ST-F04 | Salvar, fechar e reiniciar | Rascunho persistido, GED inalterado | Pendente |
 | ST-F05 | Ensaiar SP e MG e comparar banco/acervo antes e depois | Destinos corretos; sem efeitos reais | Pendente |
 | ST-F06 | Publicar versão válida; tentar publicar conflito | Só versão válida é ativada atomicamente | Pendente |
