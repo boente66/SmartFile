@@ -1,0 +1,294 @@
+"""Núcleo puro do Studio: validação, interpretação e ensaio sem efeitos no GED.
+
+Recebe somente a estrutura da organização já autorizada pela camada de serviços.
+Não é uma fronteira de autorização, nem persiste/publica padrões.
+"""
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime, date
+from decimal import Decimal
+from operator import eq, ne, lt, le, gt, ge
+from types import MappingProxyType
+
+MAX_JSON = 65536
+MAX_CODE = 4096
+MAX_FIELDS = 64
+TYPES = {"string", "int", "decimal", "bool", "date"}
+FORMATS = {"ddMMyyyy": ("%d%m%Y", 8), "yyyyMMdd": ("%Y%m%d", 8),
+           "dd/MM/yyyy": ("%d/%m/%Y", 10), "yyyy-MM-dd": ("%Y-%m-%d", 10)}
+OPS = {"==": eq, "!=": ne, "<": lt, "<=": le, ">": gt, ">=": ge}
+
+
+class PatternError(ValueError):
+    """Configuração, código ou destino inválido."""
+
+
+def _fail(message):
+    raise PatternError(message)
+
+
+def _keys(obj, required, optional=()):
+    if not isinstance(obj, dict) or not set(required) <= obj.keys() or obj.keys() - set(required) - set(optional):
+        _fail("Objeto JSON com propriedades ausentes ou desconhecidas.")
+
+
+def _unique(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            _fail(f"Propriedade JSON duplicada: {key}")
+        obj[key] = value
+    return obj
+
+
+def _constant(value):
+    _fail(f"Constante JSON inválida: {value}")
+
+
+def _convert(raw, field):
+    name, kind = field["name"], field["type"]
+    if not isinstance(raw, str):
+        _fail(f"{name}: segmento deve ser texto.")
+    if not raw:
+        if not field.get("required", True):
+            return None
+        _fail(f"{name}: campo obrigatório.")
+    if len(raw) > MAX_CODE:
+        _fail(f"{name}: segmento demasiado longo.")
+    try:
+        if kind == "string":
+            if len(raw) > field.get("max_length", MAX_CODE):
+                _fail(f"{name}: comprimento excedido.")
+            return raw
+        if kind == "int":
+            if not re.fullmatch(r"[+-]?[0-9]{1,64}", raw):
+                raise ValueError()
+            return int(raw)
+        if kind == "decimal":
+            if not re.fullmatch(r"[+-]?[0-9]{1,64}(?:\.[0-9]{1,64})?", raw):
+                raise ValueError()
+            return Decimal(raw)
+        if kind == "bool":
+            if raw not in ("true", "false"):
+                raise ValueError()
+            return raw == "true"
+        fmt, size = FORMATS[field["format"]]
+        if len(raw) != size or not raw.isascii():
+            raise ValueError()
+        result = datetime.strptime(raw, fmt).date()
+        if result.strftime(fmt) != raw:
+            raise ValueError()
+        return result
+    except PatternError:
+        raise
+    except (ValueError, ArithmeticError) as exc:
+        raise PatternError(f"{name}: valor incompatível com {kind}.") from exc
+
+
+def _literal(value, field):
+    kind = field["type"]
+    if kind == "int" and type(value) is int:
+        return _convert(str(value), field)
+    if kind == "bool" and type(value) is bool:
+        return value
+    if kind in ("string", "date", "decimal") and isinstance(value, str) and value:
+        return _convert(value, field)
+    _fail(f"{field['name']}: literal incompatível com {kind}.")
+
+
+@dataclass(frozen=True)
+class FolderBinding:
+    """IDs estáveis e índices próprios; apenas destination=True recebe documentos."""
+    folder_id: str
+    parent_id: str | None
+    indexes: dict
+    destination: bool = False
+    inherit: bool = True
+
+
+@dataclass(frozen=True)
+class Classification:
+    pattern: str
+    version: int
+    original_code: str
+    folder_id: str
+    indexes: dict
+    metadata: dict
+    origins: dict
+
+
+class DocumentPattern:
+    """Um padrão compilado; nenhuma posição ou semântica de RH é fixa."""
+
+    def __init__(self, source):
+        if not isinstance(source, str) or len(source) > MAX_JSON:
+            _fail("JSON ausente ou acima do limite.")
+        try:
+            obj = json.loads(source, object_pairs_hook=_unique, parse_constant=_constant)
+        except (ValueError, RecursionError) as exc:
+            raise PatternError(f"JSON inválido: {exc}") from exc
+        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation",))
+        if not isinstance(obj["name"], str) or not obj["name"].strip() or len(obj["name"]) > 100:
+            _fail("Nome do padrão inválido.")
+        if type(obj["version"]) is not int or not 1 <= obj["version"] <= 2147483647:
+            _fail("Versão inválida.")
+        sep = obj["separator"]
+        if not isinstance(sep, str) or not 1 <= len(sep) <= 8 or any(c.isspace() or c.isalnum() or ord(c) < 32 for c in sep):
+            _fail("Separador deve conter de 1 a 8 caracteres não alfanuméricos e sem espaços.")
+        fields = obj["fields"]
+        if not isinstance(fields, list) or not 1 <= len(fields) <= MAX_FIELDS:
+            _fail("Quantidade de campos inválida.")
+        definitions = {}
+        constraints = {}
+        for f in fields:
+            _keys(f, ("name", "type"), ("required", "format", "allowed_values", "min", "max", "max_length"))
+            name, kind = f["name"], f["type"]
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", name) or name in definitions:
+                _fail("Identificador inválido ou duplicado.")
+            if not isinstance(kind, str) or kind not in TYPES or type(f.get("required", True)) is not bool:
+                _fail(f"{name}: tipo ou obrigatoriedade inválidos.")
+            if kind == "date":
+                if not isinstance(f.get("format"), str) or f["format"] not in FORMATS:
+                    _fail(f"{name}: formato de data não suportado.")
+                if sep in f["format"]:
+                    _fail(f"{name}: separador conflita com o formato da data.")
+            elif "format" in f:
+                _fail(f"{name}: format só é permitido em datas.")
+            if "max_length" in f and (kind != "string" or type(f["max_length"]) is not int or not 1 <= f["max_length"] <= MAX_CODE):
+                _fail(f"{name}: max_length inválido.")
+            if kind not in ("int", "decimal", "date") and ("min" in f or "max" in f):
+                _fail(f"{name}: limites incompatíveis com o tipo.")
+            c = {}
+            for key in ("min", "max"):
+                if key in f:
+                    c[key] = _literal(f[key], f)
+            if "min" in c and "max" in c and c["min"] > c["max"]:
+                _fail(f"{name}: limites invertidos.")
+            if "allowed_values" in f:
+                values = f["allowed_values"]
+                if not isinstance(values, list) or not 1 <= len(values) <= 1024:
+                    _fail(f"{name}: lista de valores inválida.")
+                c["allowed_values"] = frozenset(_literal(v, f) for v in values)
+                for v in values:
+                    if isinstance(v, str) and sep in v:
+                        _fail(f"{name}: valor permitido contém o separador.")
+                if any(("min" in c and v < c["min"]) or ("max" in c and v > c["max"]) for v in c["allowed_values"]):
+                    _fail(f"{name}: valor permitido fora dos limites.")
+            definitions[name] = MappingProxyType(f.copy())
+            constraints[name] = c
+        keys = obj["classification"]
+        if (not isinstance(keys, list) or not keys or any(not isinstance(k, str) or k not in definitions for k in keys)
+                or len(set(keys)) != len(keys) or any(not definitions[k].get("required", True) for k in keys)):
+            _fail("Índices de classificação devem ser campos obrigatórios, existentes e únicos.")
+        rules = obj.get("validation", [])
+        if not isinstance(rules, list) or len(rules) > 128:
+            _fail("Lista de validações inválida.")
+        for rule in rules:
+            _keys(rule, ("left", "operator", "right"), ("message",))
+            left, right, op = rule["left"], rule["right"], rule["operator"]
+            if any(not isinstance(x, str) for x in (left, right, op)) or left not in definitions or right not in definitions or op not in OPS:
+                _fail("Regra de validação inválida.")
+            if definitions[left]["type"] != definitions[right]["type"]:
+                _fail("Comparação entre tipos distintos.")
+            if op not in ("==", "!=") and definitions[left]["type"] == "bool":
+                _fail("Booleanos aceitam apenas igualdade e diferença.")
+            if not isinstance(rule.get("message", ""), str) or len(rule.get("message", "")) > 500:
+                _fail("Mensagem de validação inválida.")
+        self.name, self.version, self.separator = obj["name"], obj["version"], sep
+        self.fields = MappingProxyType(definitions)
+        self.classification = tuple(keys)
+        self._constraints = constraints
+        self._rules = tuple(MappingProxyType(r.copy()) for r in rules)
+
+    def _check(self, name, value):
+        if value is None:
+            return
+        c = self._constraints[name]
+        if "allowed_values" in c and value not in c["allowed_values"]:
+            _fail(f"{name}: valor não permitido.")
+        if ("min" in c and value < c["min"]) or ("max" in c and value > c["max"]):
+            _fail(f"{name}: valor fora dos limites.")
+
+    def parse(self, code):
+        if not isinstance(code, str) or len(code) > MAX_CODE or any(ord(c) < 32 for c in code):
+            _fail("Código documental inválido ou acima do limite.")
+        parts = code.split(self.separator)
+        if len(parts) != len(self.fields):
+            _fail("Quantidade de segmentos incompatível; o separador não pode ocorrer dentro dos valores.")
+        result = {}
+        for (name, field), raw in zip(self.fields.items(), parts):
+            value = _convert(raw, field)
+            self._check(name, value)
+            result[name] = value
+        for rule in self._rules:
+            left, right = result[rule["left"]], result[rule["right"]]
+            if left is None or right is None or not OPS[rule["operator"]](left, right):
+                _fail(rule.get("message") or "Condição de validação não satisfeita.")
+        return result
+
+    def resolve_bindings(self, folders):
+        """Valida snapshot de vínculos e retorna chave -> (ID, origem por índice).
+        Herança acumula índices; sobrescrita conflitante não é permitida.
+        """
+        by_id = {}
+        for folder in folders:
+            if not isinstance(folder, FolderBinding) or not isinstance(folder.folder_id, str) or not folder.folder_id or folder.folder_id in by_id:
+                _fail("ID de pasta inválido ou duplicado.")
+            if folder.parent_id is not None and not isinstance(folder.parent_id, str):
+                _fail("ID de pasta superior inválido.")
+            if not isinstance(folder.indexes, dict) or type(folder.inherit) is not bool or type(folder.destination) is not bool:
+                _fail("Vínculo de pasta inválido.")
+            by_id[folder.folder_id] = folder
+            if len(by_id) > 10000:
+                _fail("Limite de vínculos excedido.")
+        cache = {}
+        def effective(folder_id, visiting):
+            if folder_id in visiting or len(visiting) >= 128:
+                _fail("Ciclo ou profundidade excessiva na estrutura de pastas.")
+            if folder_id in cache:
+                return cache[folder_id]
+            if folder_id not in by_id:
+                _fail("Pasta superior não encontrada no escopo.")
+            folder = by_id[folder_id]
+            values, origins = {}, {}
+            if folder.parent_id is not None:
+                pv, po = effective(folder.parent_id, visiting | {folder_id})
+                if folder.inherit:
+                    values, origins = pv.copy(), po.copy()
+            for name, raw in folder.indexes.items():
+                if name not in self.classification:
+                    _fail(f"Índice de pasta não declarado: {name}")
+                if isinstance(raw, str) and self.separator in raw:
+                    _fail(f"{name}: índice contém o separador.")
+                value = _literal(raw, self.fields[name])
+                self._check(name, value)
+                if name in values:
+                    _fail(f"Índice próprio sobrepõe índice herdado: {name}")
+                values[name], origins[name] = value, folder_id
+            cache[folder_id] = (values, origins)
+            return cache[folder_id]
+        destinations = {}
+        for folder in by_id.values():
+            values, origins = effective(folder.folder_id, set())
+            if not folder.destination:
+                continue
+            if any(k not in values for k in self.classification):
+                _fail("Destino com índices de classificação incompletos.")
+            key = tuple(values[k] for k in self.classification)
+            if key in destinations:
+                _fail("Destinos duplicados para a mesma chave de classificação.")
+            destinations[key] = (folder.folder_id, origins.copy())
+        return destinations
+
+    def classify(self, code, folders):
+        values = self.parse(code)
+        destinations = self.resolve_bindings(folders)
+        key = tuple(values[k] for k in self.classification)
+        if key not in destinations:
+            _fail("Nenhum destino para a chave de classificação.")
+        folder_id, origins = destinations[key]
+        return Classification(self.name, self.version, code, folder_id,
+                              {k: values[k] for k in self.classification},
+                              {k: v for k, v in values.items() if k not in self.classification},
+                              origins)

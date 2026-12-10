@@ -1,0 +1,58 @@
+{
+  "name": "Recursos Humanos",
+  "version": 1,
+  "separator": "_",
+  "fields": [
+    {
+      "name": "unidade",
+      "type": "int"
+    },
+    {
+      "name": "setor",
+      "type": "string",
+      "allowed_values": [
+        "RH"
+      ]
+    },
+    {
+      "name": "tipo_documental",
+      "type": "int",
+      "allowed_values": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "name": "matricula",
+      "type": "string",
+      "max_length": 32
+    },
+    {
+      "name": "data_inicial",
+      "type": "date",
+      "format": "ddMMyyyy"
+    },
+    {
+      "name": "data_final",
+      "type": "date",
+      "format": "ddMMyyyy"
+    }
+  ],
+  "classification": [
+    "unidade",
+    "setor",
+    "tipo_documental"
+  ],
+  "validation": [
+    {
+      "left": "data_final",
+      "operator": ">=",
+      "right": "data_inicial",
+      "message": "Período inválido."
+    }
+  ]
+}
