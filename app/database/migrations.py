@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 30
+CURRENT_SCHEMA_VERSION = 31
 GIB = 1024 ** 3
 
 
@@ -1765,6 +1765,20 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                     FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
                     FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
                 )""")
+            if current < 31:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("""CREATE TABLE IF NOT EXISTS studio_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organization_id INTEGER NOT NULL REFERENCES organizations(id),
+    name TEXT NOT NULL COLLATE NOCASE,
+    pattern_json TEXT NOT NULL,
+    bindings_json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    updated_at TEXT NOT NULL,
+    updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE (organization_id, name)
+)""")
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

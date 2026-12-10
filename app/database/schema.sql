@@ -860,3 +860,16 @@ CREATE TABLE IF NOT EXISTS document_sync_event_jobs (
     PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
     FOREIGN KEY(job_id) REFERENCES sync_jobs(id)
 );
+
+-- Rascunhos administrativos; não são regras publicadas.
+CREATE TABLE IF NOT EXISTS studio_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organization_id INTEGER NOT NULL REFERENCES organizations(id),
+    name TEXT NOT NULL COLLATE NOCASE,
+    pattern_json TEXT NOT NULL,
+    bindings_json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    updated_at TEXT NOT NULL,
+    updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE (organization_id, name)
+);
