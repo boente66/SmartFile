@@ -252,8 +252,8 @@ class DocumentView(QWidget):
         action_specs = (
             ("Novo", "new", self.create_folder_requested.emit),
             ("Importar", "import", self.import_requested.emit),
-            ("Por código", "search", self.pattern_import_requested.emit),
-            ("Padrões", "settings", self.pattern_admin_requested.emit),
+            ("Por código", "viewer_search", self.pattern_import_requested.emit),
+            ("Studio", "provider_settings", self.pattern_admin_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
             ("Scanner", "scanner", self.scanner_requested.emit),
             ("Visualizar", "visualize", lambda: self._emit_for_selected(self.visualize_requested)),
@@ -285,7 +285,10 @@ class DocumentView(QWidget):
                 self.btn_sync = widget
             if text == "Mais":
                 self.btn_more = widget
-        self.action_buttons["Padrões"].setVisible(False)
+        self.action_buttons["Studio"].setToolTip(
+            "SmartFile Studio — publicar e administrar padrões documentais"
+        )
+        self.action_buttons["Studio"].setVisible(False)
         self.more_menu = QMenu(self.btn_more)
         self.more_copy_action = self.more_menu.addAction(
             IconProvider.icon("copy"), "Copiar",
@@ -809,7 +812,7 @@ class DocumentView(QWidget):
                        if item.organization_id == organization_id and item.status == "ACTIVE"), None)
         can_publish_patterns = bool(context and (
             context.is_system_admin() or (member and member.role in {"OWNER", "ADMIN"})))
-        self.action_buttons["Padrões"].setVisible(can_publish_patterns)
+        self.action_buttons["Studio"].setVisible(can_publish_patterns)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)
