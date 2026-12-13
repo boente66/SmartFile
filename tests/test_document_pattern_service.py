@@ -137,3 +137,17 @@ def test_active_patterns_are_isolated_by_organization(studio):
     db.connect().execute("INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')", (second_org,"Destino","now","now"))
     with pytest.raises(ValueError,match="não encontrado"):
         service.interpret(second_org,"65_RH_4_1024_RESCISAO_01012024_01122026")
+
+
+def test_publication_requires_an_organization_administrator(studio):
+    service, _, org, folder = studio
+    class Context:
+        current_user = type("User",(),{"id":1})()
+        memberships = [type("Membership",(),{"organization_id":org,"user_id":1,
+                                              "status":"ACTIVE","role":"EDITOR"})()]
+        def is_authenticated(self): return True
+        def is_system_admin(self): return False
+        def require_organization_permission(self, *_): return None
+    restricted = DocumentPatternService(service.database, Context())
+    with pytest.raises(PermissionError,match="administradores"):
+        restricted.publish(org,"hr.private",spec(folder))
