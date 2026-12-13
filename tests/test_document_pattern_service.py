@@ -1,0 +1,113 @@
+import json
+
+import pytest
+
+from app.database.database import Database
+from app.services.document_pattern_service import DocumentPatternService
+from app.services.document_service import DocumentService
+
+
+@pytest.fixture
+def studio(tmp_path):
+    db = Database(str(tmp_path / "studio.db"))
+    org = db.fetch_one("SELECT id FROM organizations ORDER BY id LIMIT 1")
+    if not org:
+        now = "2026-01-01T00:00:00+00:00"
+        cursor = db.connect().execute("INSERT INTO organizations(name,slug,created_at,updated_at,is_default,status) VALUES ('Org','org',?,?,1,'ACTIVE')", (now,now))
+        org_id = cursor.lastrowid
+    else:
+        org_id = org["id"]
+    cursor = db.connect().execute("INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')", (org_id,"Recursos Humanos","now","now"))
+    folder_id = cursor.lastrowid
+    service = DocumentPatternService(db)
+    yield service, db, org_id, folder_id
+    db.close()
+
+
+def spec(folder_id, *, unit_values=None):
+    return {"folder_id": folder_id, "fields": [
+        {"key":"unit","label":"Unidade","type":"enum","values":unit_values or ["65"],"display_values":{"65":"65 – São Paulo"}},
+        {"key":"sector","label":"Setor","type":"enum","values":["RH"],"display_values":{"RH":"RH – Recursos Humanos"}},
+        {"key":"kind","label":"Tipo documental","type":"enum","values":["4"]},
+        {"key":"employee","label":"Matrícula","type":"integer"},
+        {"key":"description","label":"Descrição","type":"text"},
+        {"key":"admission","label":"Data de admissão","type":"date","date_role":"admission"},
+        {"key":"termination","label":"Data de demissão","type":"date","date_role":"termination"},
+    ]}
+
+
+def test_publish_versions_and_interprets_dynamic_fields(studio):
+    service, db, org, folder = studio
+    first = service.publish(org,"hr.dismissal",spec(folder))
+    assert first["version"] == 1
+    result = service.interpret(org,"65_RH_4_1024_RESCISAO_01012024_01122026")
+    assert result["folder_name"] == "Recursos Humanos"
+    assert result["fields"][0]["value"] == "65 – São Paulo"
+    assert result["fields"][-1]["value"] == "01/12/2026"
+    service.publish(org,"hr.dismissal",spec(folder))
+    assert [item["version"] for item in service.history(org,"hr.dismissal")] == [2,1]
+
+
+@pytest.mark.parametrize("code", [
+    "65_RH_4_1024_RESCISAO_02012024_01122023",
+    "65_RH_4_1024_RESCISAO_32012024_01122026",
+    "66_RH_4_1024_RESCISAO_01012024_01122026",
+])
+def test_rejects_invalid_dates_and_disallowed_values(studio, code):
+    service, _, org, folder = studio
+    service.publish(org,"hr.dismissal",spec(folder))
+    with pytest.raises(ValueError):
+        service.interpret(org,code)
+
+
+def test_blocks_overlapping_active_pattern(studio):
+    service, _, org, folder = studio
+    service.publish(org,"hr.dismissal",spec(folder))
+    with pytest.raises(ValueError, match="Conflito"):
+        service.publish(org,"hr.other",spec(folder))
+
+
+def test_index_inheritance_is_recorded_without_rewriting_code_metadata(studio):
+    service, _, org, folder = studio
+    definition = spec(folder)
+    definition["indices"] = [
+        {"key":"unit","field":"unit"},
+        {"key":"department","field":"sector"},
+        {"key":"department_scope","inherits":"department"},
+    ]
+    service.publish(org,"hr.dismissal",definition)
+    result = service.interpret(org,"65_RH_4_1024_RESCISAO_01012024_01122026")
+    assert result["indices"]["department_scope"] == "RH"
+    assert result["index_origins"]["department_scope"] == "INHERITED"
+    assert "department_scope" not in result["metadata"]
+
+
+def test_inactive_pattern_is_not_resolved_and_history_keeps_definition(studio):
+    service, db, org, folder = studio
+    published = service.publish(org,"hr.dismissal",spec(folder))
+    service.deactivate(org,published["id"])
+    with pytest.raises(ValueError):
+        service.interpret(org,"65_RH_4_1024_RESCISAO_01012024_01122026")
+    record = service.history(org)[0]
+    assert record["definition"]["folder_id"] == folder
+    assert json.loads(record["definition_json"])["fields"][0]["key"] == "unit"
+
+
+def test_document_persistence_and_backup_keep_classification_snapshot(studio, tmp_path):
+    service, db, org, folder = studio
+    published = service.publish(org,"hr.dismissal",spec(folder))
+    service.documents = DocumentService(database=db)
+    source = tmp_path / "employee.txt"
+    source.write_text("document body",encoding="utf-8")
+    document = service.add_document(org,"65_RH_4_1024_RESCISAO_01012024_01122026",str(source),sync_cloud=False)
+    row = db.fetch_one("SELECT * FROM document_classifications WHERE document_id=?",(document.id,))
+    assert row["original_code"] == "65_RH_4_1024_RESCISAO_01012024_01122026"
+    assert row["pattern_id"] == published["id"] and row["pattern_version"] == 1
+    assert json.loads(row["indices_json"])["employee"] == 1024
+    assert json.loads(row["index_origins_json"])["employee"] == "DOCUMENT_CODE"
+    target = db.backup_to(tmp_path / "backup.sqlite")
+    restored = Database(str(target))
+    restored_row = restored.fetch_one("SELECT original_code,pattern_version FROM document_classifications WHERE document_id=?",(document.id,))
+    assert restored_row["pattern_version"] == 1
+    assert restored_row["original_code"] == row["original_code"]
+    restored.close()

@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 27
+CURRENT_SCHEMA_VERSION = 29
 GIB = 1024 ** 3
 
 
@@ -1682,6 +1682,42 @@ def _upgrade_document_events_v27(connection):
         PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
         FOREIGN KEY(job_id) REFERENCES sync_jobs(id))''')
 
+def _upgrade_studio_v29(connection):
+    connection.executescript('''
+    CREATE TABLE IF NOT EXISTS document_patterns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+      pattern_key TEXT NOT NULL, version INTEGER NOT NULL, definition_json TEXT NOT NULL,
+      definition_sha256 TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('ACTIVE','INACTIVE')),
+      published_by INTEGER, published_at TEXT NOT NULL, UNIQUE(organization_id,pattern_key,version));
+    CREATE INDEX IF NOT EXISTS idx_document_patterns_active
+      ON document_patterns(organization_id,status,pattern_key);
+    CREATE TABLE IF NOT EXISTS document_classifications (
+      document_id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL,
+      original_code TEXT NOT NULL, pattern_id INTEGER NOT NULL, pattern_version INTEGER NOT NULL,
+      indices_json TEXT NOT NULL, metadata_json TEXT NOT NULL, index_origins_json TEXT NOT NULL,
+      destination_folder_id INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL,
+      FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT,
+      FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT);
+    CREATE INDEX IF NOT EXISTS idx_document_classifications_org
+      ON document_classifications(organization_id,created_at);
+    CREATE TRIGGER IF NOT EXISTS document_pattern_definition_immutable
+      BEFORE UPDATE ON document_patterns
+      WHEN NEW.organization_id IS NOT OLD.organization_id OR NEW.pattern_key IS NOT OLD.pattern_key
+        OR NEW.version IS NOT OLD.version OR NEW.definition_json IS NOT OLD.definition_json
+        OR NEW.definition_sha256 IS NOT OLD.definition_sha256 OR NEW.published_by IS NOT OLD.published_by
+        OR NEW.published_at IS NOT OLD.published_at
+      BEGIN SELECT RAISE(ABORT,'Published pattern definitions are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS document_pattern_no_delete
+      BEFORE DELETE ON document_patterns
+      BEGIN SELECT RAISE(ABORT,'Published pattern history cannot be deleted'); END;
+    CREATE TRIGGER IF NOT EXISTS document_classification_no_update
+      BEFORE UPDATE ON document_classifications
+      BEGIN SELECT RAISE(ABORT,'Document classification snapshots are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS document_classification_no_delete
+      BEFORE DELETE ON document_classifications
+      BEGIN SELECT RAISE(ABORT,'Document classification snapshots cannot be deleted'); END;
+    ''')
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1738,6 +1774,12 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 if not connection.in_transaction:
                     connection.execute("BEGIN IMMEDIATE")
                 _upgrade_document_events_v27(connection)
+            if current < 28:
+                if 'usage_type' not in _columns(connection, 'organizations'):
+                    connection.execute("ALTER TABLE organizations ADD COLUMN usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL'")
+                    connection.execute("UPDATE organizations SET usage_type='ORGANIZATION' WHERE profile_code='BUSINESS'")
+            if current < 29:
+                _upgrade_studio_v29(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )
