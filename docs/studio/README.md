@@ -17,6 +17,6 @@ Exemplo mínimo:
 
 Índices podem ser declarados separadamente dos metadados com `indices`: cada entrada aponta para um `field` ou herda outro índice com `inherits`. Exemplo: `{"key":"department_scope","inherits":"department"}`. Ciclos e referências inexistentes são rejeitados; a origem é gravada como `INHERITED`.
 
-Os códigos seguem a ordem dos campos e usam `_` como separador. Rascunhos não são lidos pelo resolvedor operacional. A interface administrativa de autoria e edição de rascunhos ainda não está incluída nesta entrega; a publicação é oferecida pela API de serviço e restrita a OWNER/ADMIN ou administrador do sistema.
+Os códigos seguem a ordem dos campos e usam `_` como separador. O botão **Padrões** abre o editor administrativo JSON para publicar versões, consultar o histórico e desativar a versão ativa. O editor não salva rascunhos no ambiente operacional; cada envio válido cria diretamente um snapshot publicado e imutável. OWNER/ADMIN e administradores do sistema podem publicar.
 
 Consulte [INTEGRACAO.md](./INTEGRACAO.md) para os fluxos do GED e [HOMOLOGACAO_FISICA.md](./HOMOLOGACAO_FISICA.md) para procedimentos físicos.
