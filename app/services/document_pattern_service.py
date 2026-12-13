@@ -157,6 +157,153 @@ class DocumentPatternService:
         return [dict(row) | {"definition": json.loads(row["definition_json"])}
                 for row in self.database.fetch_all(sql,params)]
 
+    def list_drafts(self, organization_id: int):
+        self._authorize(organization_id, publish=True)
+        return [dict(row) for row in self.database.fetch_all(
+            "SELECT id,name,revision,updated_at,updated_by_user_id FROM studio_drafts "
+            "WHERE organization_id=? ORDER BY name COLLATE NOCASE", (organization_id,))]
+
+    def get_draft(self, organization_id: int, draft_id: int):
+        self._authorize(organization_id, publish=True)
+        row = self.database.fetch_one(
+            "SELECT id,name,pattern_json,bindings_json,revision,updated_at,updated_by_user_id "
+            "FROM studio_drafts WHERE id=? AND organization_id=?", (draft_id, organization_id))
+        if row is None:
+            raise ValueError("Rascunho não encontrado nesta organização.")
+        result = dict(row)
+        result["definition"] = json.loads(result.pop("pattern_json"))
+        result["bindings"] = json.loads(result.pop("bindings_json"))
+        return result
+
+    def save_draft(self, organization_id: int, name: str, definition: dict,
+                   bindings: dict | None = None, *, draft_id: int | None = None,
+                   expected_revision: int | None = None):
+        user_id = self._authorize(organization_id, publish=True)
+        if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_. -]{0,79}", name.strip()):
+            raise ValueError("Informe um nome de rascunho válido (até 80 caracteres).")
+        if not isinstance(definition, dict):
+            raise ValueError("O rascunho deve conter um objeto JSON.")
+        if bindings is not None and not isinstance(bindings, dict):
+            raise ValueError("Os vínculos do rascunho são inválidos.")
+        canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        binding_json = json.dumps(bindings or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        now = self._now()
+        try:
+            with self.database.transaction() as conn:
+                if draft_id is None:
+                    cursor = conn.execute(
+                        "INSERT INTO studio_drafts(organization_id,name,pattern_json,bindings_json,revision,updated_at,updated_by_user_id) "
+                        "VALUES (?,?,?,?,1,?,?)", (organization_id, name.strip(), canonical, binding_json, now, user_id))
+                    draft_id = cursor.lastrowid
+                    revision = 1
+                else:
+                    row = conn.execute(
+                        "SELECT revision FROM studio_drafts WHERE id=? AND organization_id=?",
+                        (draft_id, organization_id)).fetchone()
+                    if row is None:
+                        raise ValueError("Rascunho não encontrado nesta organização.")
+                    if expected_revision is not None and row["revision"] != expected_revision:
+                        raise RuntimeError("Este rascunho foi alterado em outra sessão. Recarregue antes de salvar.")
+                    revision = row["revision"] + 1
+                    conn.execute(
+                        "UPDATE studio_drafts SET name=?,pattern_json=?,bindings_json=?,revision=?,updated_at=?,updated_by_user_id=? "
+                        "WHERE id=? AND organization_id=?",
+                        (name.strip(), canonical, binding_json, revision, now, user_id, draft_id, organization_id))
+                self.audit.record("DOCUMENT_PATTERN_DRAFT_SAVED", organization_id=organization_id,
+                                  user_id=user_id, target_type="studio_draft", target_id=draft_id,
+                                  details={"name": name.strip(), "revision": revision})
+        except sqlite3.IntegrityError as exc:
+            if "UNIQUE constraint failed" in str(exc):
+                raise ValueError("Já existe um rascunho com esse identificador nesta organização.") from exc
+            raise
+        return {"id": draft_id, "name": name.strip(), "revision": revision, "updated_at": now}
+
+    def validate_draft(self, organization_id: int, pattern_key: str, definition: dict):
+        self._authorize(organization_id, publish=True)
+        fields = self.validate_definition(definition)
+        if not isinstance(pattern_key, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", pattern_key):
+            raise ValueError("Identificador de padrão inválido.")
+        folder = self.database.fetch_one(
+            "SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
+            (definition["folder_id"], organization_id))
+        if not folder:
+            raise ValueError("Vincule uma pasta de destino ativa desta organização.")
+        active = self.database.fetch_all(
+            "SELECT pattern_key,definition_json FROM document_patterns WHERE organization_id=? AND status='ACTIVE'",
+            (organization_id,))
+        for row in active:
+            if row["pattern_key"] != pattern_key and self._may_overlap(fields, json.loads(row["definition_json"])["fields"]):
+                raise ValueError(f"Conflito detectado com outro padrão ativo ({row['pattern_key']}).")
+        return {"folder_id": folder["id"], "folder_name": folder["name"],
+                "fields": len(fields), "conflicts": 0}
+
+    def preview_draft(self, organization_id: int, pattern_key: str, definition: dict, code: str):
+        self._authorize(organization_id, publish=True)
+        self.validate_definition(definition)
+        if not isinstance(code, str) or not code or len(code) > 500:
+            raise ValueError("Informe um código documental válido.")
+        fields = definition["fields"]
+        parts = code.split("_")
+        if len(parts) != len(fields):
+            raise ValueError("Quantidade de partes incompatível com o padrão.")
+        values = {field["key"]: self._parse_field(value, field)
+                  for value, field in zip(parts, fields)}
+        active = self.database.fetch_all(
+            "SELECT pattern_key,definition_json FROM document_patterns "
+            "WHERE organization_id=? AND status='ACTIVE' AND pattern_key<>?",
+            (organization_id, pattern_key))
+        for row in active:
+            other_fields = json.loads(row["definition_json"])["fields"]
+            if len(other_fields) != len(parts):
+                continue
+            try:
+                for value, field in zip(parts, other_fields):
+                    self._parse_field(value, field)
+            except ValueError:
+                continue
+            raise ValueError(f"Ensaio ambíguo: o código também corresponde ao padrão ativo {row['pattern_key']}.")
+        dates = {field.get("date_role"): values[field["key"]]
+                 for field in fields if field["type"] == "date" and field.get("date_role")}
+        if dates.get("admission") and dates.get("termination") and dates["termination"] < dates["admission"]:
+            raise ValueError("A data de demissão não pode ser anterior à data de admissão.")
+        folder = self.database.fetch_one(
+            "SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
+            (definition.get("folder_id"), organization_id))
+        if folder is None:
+            raise ValueError("Pasta de destino indisponível.")
+        output = []
+        metadata = {}
+        for field in fields:
+            value = values[field["key"]]
+            shown = value
+            if field["type"] == "date":
+                shown = datetime.strptime(value, "%Y-%m-%d").strftime("%d/%m/%Y")
+            elif field["type"] == "enum":
+                shown = field.get("display_values", {}).get(str(value), value)
+            output.append({"key": field["key"], "label": field["label"], "value": shown})
+            metadata[field["key"]] = value
+        index_specs = definition.get("indices")
+        if index_specs is None:
+            index_specs = [{"key": field["key"], "field": field["key"]}
+                           for field in fields if field.get("index", True)]
+        by_index = {item["key"]: item for item in index_specs}
+        indices, origins = {}, {}
+        def resolve_index(key):
+            if key in indices:
+                return indices[key]
+            item = by_index[key]
+            if "field" in item:
+                indices[key], origins[key] = values[item["field"]], "DOCUMENT_CODE"
+            else:
+                indices[key], origins[key] = resolve_index(item["inherits"]), "INHERITED"
+            return indices[key]
+        for key in by_index:
+            resolve_index(key)
+        return {"organization_id": organization_id, "code": code, "pattern_id": None,
+                "pattern_key": pattern_key, "pattern_version": None, "definition": definition,
+                "indices": indices, "metadata": metadata, "index_origins": origins,
+                "fields": output, "folder_id": folder["id"], "folder_name": folder["name"]}
+
     @staticmethod
     def _parse_field(value, field):
         kind = field["type"]

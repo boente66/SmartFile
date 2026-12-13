@@ -49,6 +49,26 @@ def test_publish_versions_and_interprets_dynamic_fields(studio):
     assert [item["version"] for item in service.history(org,"hr.dismissal")] == [2,1]
 
 
+def test_studio_drafts_round_trip_preview_and_reject_stale_revision(studio):
+    service, _, org, folder = studio
+    created = service.save_draft(org, "hr.dismissal", spec(folder))
+    loaded = service.get_draft(org, created["id"])
+    assert loaded["revision"] == 1
+    assert loaded["definition"]["folder_id"] == folder
+    result = service.preview_draft(
+        org, "hr.dismissal", loaded["definition"],
+        "65_RH_4_1024_RESCISAO_01012024_01122026")
+    assert result["pattern_id"] is None
+    assert result["folder_name"] == "Recursos Humanos"
+    assert result["fields"][-1]["value"] == "01/12/2026"
+    updated = service.save_draft(org, "hr.dismissal", spec(folder), draft_id=created["id"],
+                                 expected_revision=loaded["revision"])
+    assert updated["revision"] == 2
+    with pytest.raises(RuntimeError, match="outra sessão"):
+        service.save_draft(org, "hr.dismissal", spec(folder), draft_id=created["id"],
+                           expected_revision=loaded["revision"])
+
+
 @pytest.mark.parametrize("code", [
     "65_RH_4_1024_RESCISAO_02012024_01122023",
     "65_RH_4_1024_RESCISAO_32012024_01122026",
@@ -151,3 +171,5 @@ def test_publication_requires_an_organization_administrator(studio):
     restricted = DocumentPatternService(service.database, Context())
     with pytest.raises(PermissionError,match="administradores"):
         restricted.publish(org,"hr.private",spec(folder))
+    with pytest.raises(PermissionError,match="administradores"):
+        restricted.save_draft(org,"hr.private",spec(folder))
