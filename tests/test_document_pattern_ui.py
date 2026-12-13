@@ -6,8 +6,10 @@ from PyQt6.QtWidgets import QApplication, QDialogButtonBox
 
 from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
+from app.services.document_service import DocumentService
 from app.views.document_code_dialog import DocumentCodeDialog
 from app.views.document_pattern_admin_dialog import DocumentPatternAdminDialog
+from app.views.document_studio_dialog import DocumentStudioDialog
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -47,4 +49,48 @@ def test_document_code_dialog_is_readonly_and_invalidates_changes(tmp_path):
     assert not dialog.table.item(0, 1).flags() & Qt.ItemFlag.ItemIsEditable
     dialog.code.setText("not-a-number")
     assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Save).isEnabled()
+    dialog.close(); db.close(); _APP.processEvents()
+
+
+def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
+    import json
+
+    db = Database(str(tmp_path / "studio-ui.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    folder_id = db.connect().execute(
+        "INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')",
+        (organization["id"], "Destino Studio", "now", "now"),
+    ).lastrowid
+    pattern_service = DocumentPatternService(db)
+    document_service = DocumentService(database=db)
+    organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
+    dialog = DocumentStudioDialog(pattern_service, document_service, [organization_model])
+    dialog.show(); _APP.processEvents()
+    folder_item = dialog.tree.topLevelItem(0).child(0).child(0)
+    assert folder_item.data(0, dialog.FOLDER_ROLE) == folder_id
+    dialog.tree.left_item_clicked.emit(folder_item, 0)
+    _APP.processEvents()
+    definition = json.loads(dialog.definition.toPlainText())
+    assert definition["folder_id"] == folder_id
+
+    dialog.pattern_key.setText("studio.employee")
+    definition["fields"] = [{"key": "employee", "label": "Matrícula", "type": "integer"}]
+    definition["indices"] = [{"key": "employee", "field": "employee"}]
+    dialog.definition.setPlainText(json.dumps(definition))
+    assert not dialog.publish_button.isEnabled()
+    dialog.save_button.click()
+    assert dialog.draft_id is not None
+    dialog.code.setText("1024"); dialog.run_test_button.click()
+    assert dialog.result_fields.rowCount() == 1
+    assert dialog.result_destination.text().endswith(f"(ID: {folder_id})")
+    dialog.validate_button.click()
+    assert "Padrão válido" in dialog.status.text()
+    assert dialog.publish_button.isEnabled()
+    dialog.definition.setPlainText(json.dumps(definition | {"new_property": True}))
+    assert not dialog.publish_button.isEnabled()
+    definition["new_property"] = True
+    dialog.definition.setPlainText(json.dumps(definition))
+    dialog.validate_button.click()
+    dialog.publish_button.click()
+    assert pattern_service.history(organization["id"], "studio.employee")[0]["status"] == "ACTIVE"
     dialog.close(); db.close(); _APP.processEvents()

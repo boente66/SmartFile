@@ -31,7 +31,7 @@ from app.models.pdf_viewer_context import PDFViewerContext
 from app.services.organization_feature_service import OrganizationFeatureService
 from app.views.document_import_dialog import DocumentImportDialog
 from app.views.document_code_dialog import DocumentCodeDialog
-from app.views.document_pattern_admin_dialog import DocumentPatternAdminDialog
+from app.views.document_studio_dialog import DocumentStudioDialog
 from app.services.document_pattern_service import DocumentPatternService
 from app.views.cloud_folder_mapping_dialog import CloudFolderMappingDialog
 from app.workers.cloud_folder_worker import CloudFolderMappingWorker
@@ -302,7 +302,9 @@ class DocumentController:
                                  if item.id in authorized]
             if not organizations:
                 raise PermissionError("Nenhuma organização disponível para administração de padrões.")
-            DocumentPatternAdminDialog(self.pattern_service, organizations, self.view).exec()
+            DocumentStudioDialog(
+                self.pattern_service, self.service, organizations, self.view,
+            ).exec()
         except Exception as exc:
             QMessageBox.warning(self.view, "SmartFile Studio", str(exc))
         self.view.btn_import.setEnabled(False)
