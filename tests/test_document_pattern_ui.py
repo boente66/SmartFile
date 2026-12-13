@@ -2,6 +2,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QDialogButtonBox
 
 from app.database.database import Database
@@ -70,7 +71,8 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     dialog.show(); _APP.processEvents()
     folder_item = dialog.tree.topLevelItem(0).child(0).child(0)
     assert folder_item.data(0, dialog.FOLDER_ROLE) == folder_id
-    dialog.tree.left_item_clicked.emit(folder_item, 0)
+    QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
+                     pos=dialog.tree.visualItemRect(folder_item).center())
     _APP.processEvents()
     definition = json.loads(dialog.definition.toPlainText())
     assert definition["folder_id"] == folder_id
@@ -82,6 +84,12 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     assert not dialog.publish_button.isEnabled()
     dialog.save_button.click()
     assert dialog.draft_id is not None
+    draft_item = dialog.tree.topLevelItem(0).child(1).child(0)
+    assert draft_item.data(0, dialog.DRAFT_ROLE) == dialog.draft_id
+    dialog.pattern_key.setText("temporary.name")
+    QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
+                     pos=dialog.tree.visualItemRect(draft_item).center())
+    assert dialog.pattern_key.text() == "studio.employee"
     dialog.code.setText("1024"); dialog.run_test_button.click()
     assert dialog.result_fields.rowCount() == 1
     assert dialog.result_destination.text().endswith(f"(ID: {folder_id})")
