@@ -35,6 +35,22 @@ def test_settings_visibility_and_actions():
     assert not {'Organização', 'Colaboradores', 'Permissões', 'Auditoria e histórico'} & set(labels(personal))
 
 
+def test_appearance_page_has_clickable_theme_previews():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    app = QApplication.instance() or QApplication([])
+    view = SettingsCenter(context('INDIVIDUAL', {'*'}),
+                          OrganizationFeatureCatalog().for_profile('PERSONAL'), {})
+    view.show(); app.processEvents()
+    assert set(view.theme_preview_cards) == {'system', 'light', 'dark'}
+    card = view.theme_preview_cards['dark']
+    QTest.mouseClick(card, Qt.MouseButton.LeftButton)
+    assert view.theme_combo.currentData() == 'dark'
+    assert card.property('selectedTheme') is True
+    view.close(); app.processEvents()
+
+
 @pytest.mark.parametrize('size', [(1024, 768), (1366, 768), (1920, 1080)])
 def test_settings_navigation_at_screen_sizes(size):
     app = QApplication.instance() or QApplication([])

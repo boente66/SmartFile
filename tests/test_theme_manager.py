@@ -62,3 +62,14 @@ def test_theme_manager_switches_global_stylesheet_immediately(tmp_path):
         app.setProperty("smartfileTheme", app_theme)
         app.setProperty("smartfileAccent", app_accent)
         database.close()
+
+
+def test_semantic_palette_tokens_drive_shared_controls():
+    light = ThemeManager.tokens_for("light", "violet")
+    dark = ThemeManager.tokens_for("dark", "violet")
+    assert light["window"] != dark["window"]
+    assert light["accent"] == dark["accent"] == "#7c3aed"
+    rules = ThemeManager._semantic_stylesheet(dark)
+    assert "QLineEdit:focus" in rules
+    assert "QTableView, QTableWidget" in rules
+    assert "QPushButton:checked" in rules

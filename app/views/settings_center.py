@@ -1,9 +1,63 @@
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from app.ui.icon_provider import IconProvider
+from app.ui.theme_manager import ThemeManager
+
+
+class ThemePreviewCard(QFrame):
+    selected = pyqtSignal(str)
+
+    def __init__(self, theme, title, description, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName('themePreviewCard')
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumHeight(144)
+        layout = QVBoxLayout(self); layout.setContentsMargins(13, 12, 13, 12); layout.setSpacing(5)
+        self.title = QLabel(title); self.title.setObjectName('themePreviewTitle')
+        self.description = QLabel(description); self.description.setObjectName('themePreviewDescription')
+        self.sample = QLabel('Aa   SmartFile  ·  Documento.pdf')
+        self.sample.setObjectName('themePreviewSample')
+        self.action = QLabel('Ação principal     ▰')
+        self.action.setObjectName('themePreviewAction')
+        self.setAccessibleName(f'Prévia do tema {title}')
+        for label in (self.title, self.description, self.sample, self.action):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        layout.addWidget(self.title); layout.addWidget(self.description)
+        layout.addStretch(); layout.addWidget(self.sample); layout.addWidget(self.action)
+        self.apply_tokens(ThemeManager.tokens_for(theme), False)
+
+    def apply_tokens(self, tokens, is_selected):
+        accent = tokens['accent']
+        self.setProperty('selectedTheme', bool(is_selected))
+        self.setStyleSheet(f'''
+            QFrame#themePreviewCard {{ background: {tokens['surface']}; color: {tokens['text']};
+                border: {'2px' if is_selected else '1px'} solid {accent if is_selected else tokens['border']}; border-radius: 10px; }}
+            QLabel#themePreviewTitle {{ color: {tokens['text']}; font-size: 14px; font-weight: 700; border: none; }}
+            QLabel#themePreviewDescription {{ color: {tokens['muted']}; font-size: 11px; border: none; }}
+            QLabel#themePreviewSample {{ color: {tokens['text']}; background: {tokens['surface_alt']};
+                border: 1px solid {tokens['border']}; border-radius: 5px; padding: 5px; }}
+            QLabel#themePreviewAction {{ color: #ffffff; background: {accent}; border-radius: 5px;
+                padding: 5px 8px; font-weight: 600; }}
+        ''')
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.selected.emit(self.theme)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.selected.emit(self.theme)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class SettingsCenter(QDialog):
@@ -93,14 +147,21 @@ class SettingsCenter(QDialog):
         self.accent_combo.addItem('Azul', 'blue'); self.accent_combo.addItem('Verde', 'green')
         self.accent_combo.addItem('Violeta', 'violet'); form.addWidget(self.accent_combo, 1, 1)
         layout.addLayout(form)
-        self.appearance_preview = QFrame(); self.appearance_preview.setObjectName('appearancePreview')
-        preview_layout = QHBoxLayout(self.appearance_preview)
-        self.appearance_preview_label = QLabel('Prévia global · botões, seleções, tabelas e diálogos')
-        self.appearance_preview_label.setWordWrap(True); preview_layout.addWidget(self.appearance_preview_label, 1)
-        self.appearance_preview_button = QPushButton('Ação selecionada')
-        self.appearance_preview_button.setObjectName('appearancePreviewAction')
-        preview_layout.addWidget(self.appearance_preview_button)
-        layout.addWidget(self.appearance_preview)
+        previews_title = QLabel('Prévia dos temas · selecione um cartão para aplicar')
+        previews_title.setObjectName('registrationSectionTitle'); layout.addWidget(previews_title)
+        previews = QGridLayout(); previews.setHorizontalSpacing(10); previews.setVerticalSpacing(10)
+        self.theme_preview_cards = {}
+        for column, (theme, title, description) in enumerate((
+            ('system', 'Automático', 'Segue a aparência do sistema'),
+            ('light', 'Claro', 'Superfícies claras e alto contraste'),
+            ('dark', 'Escuro', 'Superfícies escuras e foco suave'),
+        )):
+            card = ThemePreviewCard(theme, title, description)
+            card.selected.connect(self._select_theme_preview)
+            self.theme_preview_cards[theme] = card
+            previews.addWidget(card, 0, column)
+            previews.setColumnStretch(column, 1)
+        layout.addLayout(previews)
         self.appearance_status = QLabel(''); self.appearance_status.setObjectName('appearanceStatus')
         layout.addWidget(self.appearance_status); layout.addStretch()
         scroll.setWidget(page); self.pages.addWidget(scroll)
@@ -111,6 +172,22 @@ class SettingsCenter(QDialog):
             self.accent_combo.setCurrentIndex(max(0, self.accent_combo.findData(accent)))
             self.theme_combo.currentIndexChanged.connect(self._apply_appearance)
             self.accent_combo.currentIndexChanged.connect(self._apply_appearance)
+            self.theme_combo.currentIndexChanged.connect(self._refresh_theme_previews)
+            self.accent_combo.currentIndexChanged.connect(self._refresh_theme_previews)
+        self._refresh_theme_previews()
+
+    def _select_theme_preview(self, theme):
+        index = self.theme_combo.findData(theme)
+        if index >= 0:
+            self.theme_combo.setCurrentIndex(index)
+            self._refresh_theme_previews()
+
+    def _refresh_theme_previews(self, *_):
+        accent = self.accent_combo.currentData()
+        selected = self.theme_combo.currentData()
+        for theme, card in self.theme_preview_cards.items():
+            tokens = ThemeManager.tokens_for(theme, accent or 'blue')
+            card.apply_tokens(tokens, theme == selected)
 
     def _apply_appearance(self, *_):
         if not self.theme_manager:

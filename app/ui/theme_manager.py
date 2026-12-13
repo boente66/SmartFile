@@ -14,6 +14,20 @@ class ThemeManager(QObject):
 
     changed = pyqtSignal(str, str)
     ACCENTS = {"blue": "#2563eb", "green": "#159447", "violet": "#7c3aed"}
+    TOKENS = {
+        "light": {
+            "window": "#f4f7fb", "surface": "#ffffff", "surface_alt": "#edf2f8",
+            "input": "#ffffff", "text": "#172033", "muted": "#5d6b7e",
+            "border": "#cbd5e1", "hover": "#eaf1f9", "selection": "#dbeafe",
+            "selection_text": "#173b6d",
+        },
+        "dark": {
+            "window": "#131a22", "surface": "#1b2430", "surface_alt": "#222d3a",
+            "input": "#18212b", "text": "#e7edf5", "muted": "#a8b4c3",
+            "border": "#3a4757", "hover": "#29384b", "selection": "#334c6a",
+            "selection_text": "#ffffff",
+        },
+    }
 
     def __init__(self, application, database):
         super().__init__(application)
@@ -45,6 +59,54 @@ class ThemeManager(QObject):
             return self.theme
         scheme = QGuiApplication.styleHints().colorScheme()
         return "light" if scheme.name == "Light" else "dark"
+
+    @classmethod
+    def tokens_for(cls, theme: str, accent: str = "blue") -> dict[str, str]:
+        """Return resolved semantic colors for a theme and accent choice."""
+        if theme == "system":
+            scheme = QGuiApplication.styleHints().colorScheme()
+            theme = "light" if scheme.name == "Light" else "dark"
+        if theme not in cls.TOKENS or accent not in cls.ACCENTS:
+            raise ValueError("Tema ou cor de destaque inválida.")
+        return {**cls.TOKENS[theme], "accent": cls.ACCENTS[accent]}
+
+    @staticmethod
+    def _semantic_stylesheet(tokens: dict[str, str]) -> str:
+        """Style shared Qt primitives from semantic tokens, independent of screens."""
+        t = tokens
+        return f"""
+            /* Semantic surface roles used by new and migrated components. */
+            QWidget[themeRole="window"], QMainWindow, QDialog {{ background: {t['window']}; color: {t['text']}; }}
+            QWidget[themeRole="surface"], QFrame[themeRole="surface"] {{ background: {t['surface']}; color: {t['text']}; }}
+            QWidget[themeRole="surfaceAlt"], QFrame[themeRole="surfaceAlt"] {{ background: {t['surface_alt']}; color: {t['text']}; }}
+            QLabel[themeRole="muted"] {{ color: {t['muted']}; }}
+            QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox,
+            QDateEdit, QTimeEdit, QDateTimeEdit {{
+                background: {t['input']}; color: {t['text']}; border: 1px solid {t['border']};
+                selection-background-color: {t['accent']}; selection-color: #ffffff;
+            }}
+            QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus,
+            QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus {{ border: 1px solid {t['accent']}; }}
+            QPushButton, QToolButton {{ background: {t['surface']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 6px; padding: 6px 10px; }}
+            QPushButton:hover, QToolButton:hover {{ background: {t['hover']}; }}
+            QPushButton:checked, QToolButton:checked {{ background: {t['selection']};
+                color: {t['text']}; border-color: {t['accent']}; }}
+            QPushButton:disabled, QToolButton:disabled {{ color: {t['muted']}; }}
+            QTableView, QTableWidget, QTreeView, QTreeWidget, QListView, QListWidget {{
+                background: {t['surface']}; alternate-background-color: {t['surface_alt']};
+                color: {t['text']}; border: 1px solid {t['border']};
+                selection-background-color: {t['accent']}; selection-color: #ffffff;
+            }}
+            QTabWidget::pane {{ background: {t['surface']}; border: 1px solid {t['border']}; }}
+            QTabBar::tab {{ background: {t['surface_alt']}; color: {t['muted']};
+                border: 1px solid {t['border']}; padding: 7px 12px; }}
+            QTabBar::tab:selected {{ background: {t['surface']}; color: {t['text']};
+                border-bottom: 2px solid {t['accent']}; }}
+            QMenu {{ background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+            QMenu::item:selected {{ background: {t['selection']}; color: {t['text']}; }}
+            QToolTip {{ background: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+        """
 
     @staticmethod
     def _rgb(value: str):
@@ -120,18 +182,16 @@ class ThemeManager(QObject):
         mode = self.effective_theme()
         stylesheet = self._transform(self.base_stylesheet, mode)
         accent = self.ACCENTS[self.accent]
+        tokens = self.tokens_for(mode, self.accent)
+        stylesheet += self._semantic_stylesheet(tokens)
         stylesheet += f"""
-            /* Global interactive states: consistent across all modules. */
-            QTabBar::tab:selected {{ border-bottom: 2px solid {accent}; }}
-            QAbstractItemView::item:selected {{ background: {accent}; color: #ffffff; }}
-            QPushButton:checked, QToolButton:checked {{ border-color: {accent}; }}
             QPushButton#appearancePreviewAction {{ background: {accent}; color: #ffffff; border: none; padding: 8px 14px; }}
             QWidget#documentsView QPushButton#documentToolbarButton:checked {{ background: {accent}; color: #ffffff; }}
-            QDialog[themeSurface="dialog"] {{ background: {'#171c22' if mode == 'dark' else '#f7f9fb'}; color: {'#e5e7eb' if mode == 'dark' else '#172033'}; }}
-            QDialog[themeSurface="dialog"] QLabel {{ background: transparent; color: {'#e5e7eb' if mode == 'dark' else '#172033'}; }}
+            QDialog[themeSurface="dialog"] {{ background: {tokens['window']}; color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QLabel {{ background: transparent; color: {tokens['text']}; }}
             QDialog[themeSurface="dialog"] QLineEdit, QDialog[themeSurface="dialog"] QTextEdit,
             QDialog[themeSurface="dialog"] QComboBox, QDialog[themeSurface="dialog"] QTableWidget,
-            QDialog[themeSurface="dialog"] QTreeWidget {{ background: {'#20262d' if mode == 'dark' else '#ffffff'}; color: {'#e5e7eb' if mode == 'dark' else '#172033'}; border-color: {'#46515d' if mode == 'dark' else '#cbd5e1'}; }}
+            QDialog[themeSurface="dialog"] QTreeWidget {{ background: {tokens['input']}; color: {tokens['text']}; border-color: {tokens['border']}; }}
         """
         self.application.setStyleSheet(stylesheet)
         self.application.setProperty("smartfileTheme", mode)
