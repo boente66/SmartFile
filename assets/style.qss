@@ -308,6 +308,34 @@ QWidget#documentsView QPushButton#documentToolbarButton:hover {
     border-color: #2ca66a;
 }
 
+/* SmartFile Studio: workbench inspired by code editors, following the app dark palette. */
+QDialog#documentStudio { background: #111820; color: #e5edf5; }
+QFrame#studioExplorer { background: #151d26; border-right: 1px solid #2b3946; }
+QLabel#studioExplorerHeading { color: #91a4b6; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+QFrame#studioEditorPane { background: #10171e; border: 1px solid #2b3946; }
+QLabel#studioEditorFileTab { background: #17212a; color: #dbe4ee; border-bottom: 1px solid #2b3946; padding: 9px 12px; }
+QTextEdit#studioJsonEditor { background: #0d141b; color: #d8e2ed; border: none; selection-background-color: #264b70; font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 13px; padding: 10px; }
+QLabel#studioEditorStatus { background: #135c37; color: #ffffff; padding: 4px 10px; font-size: 10px; }
+QTreeWidget#studioTree { background: #151d26; color: #dbe4ee; border: none; }
+QTreeWidget#studioTree::item { padding: 4px 2px; }
+QTreeWidget#studioTree::item:selected { background: #173b63; color: #ffffff; }
+QLineEdit#studioPatternKey { border-radius: 0; }
+
+/* GED intake dialog: clear validation states and a read-only interpretation. */
+QDialog#documentCodeDialog { background: #f7f9fb; color: #172033; }
+QLabel#documentCodeMark { color: #1677e8; font-size: 28px; font-weight: 700; }
+QFrame#documentCodeIdentity { background: #ffffff; border: 1px solid #d7e0ea; border-radius: 8px; }
+QLabel#documentCodeSectionTitle { color: #172033; font-weight: 650; }
+QPushButton#documentCodeInterpret { background: #1769e8; color: #ffffff; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 650; }
+QLabel#documentCodeResult { background: #edf2f7; border: 1px solid #d7e0ea; border-radius: 7px; padding: 9px 12px; color: #334155; }
+QLabel#documentCodeResult[valid="true"] { background: #e8f8ec; border-color: #9bd8a8; color: #187238; font-weight: 650; }
+QFrame#documentCodeInfo { background: #ffffff; border: 1px solid #d7e0ea; border-radius: 7px; }
+QLabel#documentCodeInfoHeading { background: #e7f0ff; color: #174ea6; font-weight: 700; padding: 8px 11px; }
+QTableWidget#documentCodeFields { background: #ffffff; alternate-background-color: #f1f5f9; color: #172033; border: none; gridline-color: #e2e8f0; }
+QTableWidget#documentCodeFields::item { padding: 5px 8px; }
+QLabel#documentCodeDestination { background: #e8f8ec; color: #187238; border: 1px solid #9bd8a8; border-radius: 7px; padding: 9px 12px; font-weight: 650; }
+QPushButton#documentCodeSave { background: #159447; color: #ffffff; border: none; border-radius: 6px; padding: 8px 14px; font-weight: 700; }
+
 QPushButton#documentAdvancedFilters {
     background: #17212a;
     color: #dbe4ee;

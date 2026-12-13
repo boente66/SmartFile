@@ -140,9 +140,15 @@ class DocumentStudioDialog(QDialog):
 
     def _build_draft_tab(self):
         root = QVBoxLayout(self.draft_tab)
+        root.setContentsMargins(8, 8, 8, 8)
+        root.setSpacing(6)
         columns = QSplitter(Qt.Orientation.Horizontal)
+        columns.setObjectName("studioWorkbench")
         root.addWidget(columns, 1)
-        left = QWidget(); left_layout = QVBoxLayout(left)
+        left = QFrame(); left.setObjectName("studioExplorer"); left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 8, 8, 8)
+        explorer_heading = QLabel("EXPLORADOR  ·  SMARTFILE"); explorer_heading.setObjectName("studioExplorerHeading")
+        left_layout.addWidget(explorer_heading)
         self.organization = QComboBox(); self.organization.setObjectName("studioOrganization")
         left_layout.addWidget(QLabel(self._t("organization"))); left_layout.addWidget(self.organization)
         self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
@@ -150,8 +156,12 @@ class DocumentStudioDialog(QDialog):
         self.new_draft_button = QPushButton(self._t("new")); left_layout.addWidget(self.new_draft_button)
         columns.addWidget(left)
 
-        center = QWidget(); center_layout = QVBoxLayout(center)
+        center = QFrame(); center.setObjectName("studioEditorPane"); center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(0, 0, 0, 0); center_layout.setSpacing(0)
+        self.editor_file_tab = QLabel("◇  untitled.json"); self.editor_file_tab.setObjectName("studioEditorFileTab")
+        center_layout.addWidget(self.editor_file_tab)
         self.pattern_key = QLineEdit(); self.pattern_key.setPlaceholderText(self._t("name"))
+        self.pattern_key.setObjectName("studioPatternKey")
         center_layout.addWidget(QLabel(self._t("name"))); center_layout.addWidget(self.pattern_key)
         self.editor_tabs = QTabWidget()
         self.definition = QTextEdit(); self.definition.setObjectName("studioJsonEditor")
@@ -168,6 +178,9 @@ class DocumentStudioDialog(QDialog):
         preview_layout.addWidget(self.destination_label)
         self.editor_tabs.addTab(preview_page, self._t("preview"))
         center_layout.addWidget(self.editor_tabs, 1)
+        self.editor_status = QLabel("JSON  ·  UTF-8  ·  SmartFile Studio")
+        self.editor_status.setObjectName("studioEditorStatus")
+        center_layout.addWidget(self.editor_status)
         columns.addWidget(center)
 
         right = QWidget(); right_layout = QVBoxLayout(right)
@@ -258,6 +271,7 @@ class DocumentStudioDialog(QDialog):
         self.organization_id = organization_id
         self._invalidate_validation()
         self.draft_id = self.draft_revision = None
+        self.editor_file_tab.setText("◇  untitled.json")
         self._populate_tree()
         self._refresh_published()
         self._refresh_history()
@@ -322,6 +336,7 @@ class DocumentStudioDialog(QDialog):
             draft = self.pattern_service.get_draft(self.organization_id, draft_id)
             self.draft_id, self.draft_revision = draft["id"], draft["revision"]
             self.pattern_key.setText(draft["name"])
+            self.editor_file_tab.setText(f"◇  {draft['name']}.json")
             self.definition.setPlainText(json.dumps(draft["definition"], ensure_ascii=False, indent=2))
             folder_id = draft["definition"].get("folder_id")
             if folder_id in self.folder_names:
