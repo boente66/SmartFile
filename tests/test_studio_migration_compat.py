@@ -26,8 +26,9 @@ def test_v31_draft_data_survives_studio_publication_migration(tmp_path):
           VALUES (1,'Rescisão','{"fields": []}','{}',3,'2026-12-13T12:00:00Z');
         PRAGMA user_version=31;
     """)
-    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 32
+    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 33
     draft = connection.execute("SELECT organization_id,name,pattern_json,bindings_json,revision FROM studio_drafts").fetchone()
     assert draft == (1,"Rescisão",'{"fields": []}','{}',3)
     assert connection.execute("SELECT COUNT(*) FROM document_patterns").fetchone()[0] == 0
+    assert {row[1] for row in connection.execute("PRAGMA table_info(user_preferences)")} >= {"theme", "accent_color"}
     connection.close()

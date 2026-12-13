@@ -47,13 +47,21 @@ class AccountController:
         if settings is not None:
             actions['organization'] = settings.open_general_settings
             actions['audit'] = settings.open_security_history
+            organization = context.active_organization
+            membership = next((member for member in context.memberships
+                               if member.organization_id == organization.id
+                               and member.status == 'ACTIVE'), None)
+            can_edit_identity = context.is_system_admin() or (membership and membership.role in {'OWNER', 'ADMIN'})
+            if can_edit_identity and getattr(organization, 'profile_code', None) == 'BUSINESS':
+                actions['corporate_design'] = settings.open_corporate_design
         organization_id = context.active_organization.id
         membership = next((member for member in context.memberships
                            if member.organization_id == organization_id
                            and member.status == 'ACTIVE'), None)
         if context.is_system_admin() or (membership and membership.role in {'OWNER', 'ADMIN'}):
             actions['studio'] = self.app_controller.document_controller.on_manage_document_patterns
-        SettingsCenter(context, features, actions, self.main_view).exec()
+        SettingsCenter(context, features, actions, self.main_view,
+                       theme_manager=getattr(self.app_controller, 'theme_manager', None)).exec()
 
     def inspect_backup(self):
         if self._backup_worker and self._backup_worker.isRunning():

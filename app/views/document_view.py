@@ -360,7 +360,6 @@ class DocumentView(QWidget):
             IconProvider.icon("history"), "Histórico auditável",
             self.audit_history_requested.emit,
         )
-        self.design_action = self.enterprise_menu.addAction('Modo Design Corporativo…',self.corporate_design_requested.emit)
         self.more_document_audit = self.more_menu.addAction('Documento → Histórico/Auditoria',lambda:self.document_audit_requested.emit(self.selected_document_id()))
         self.more_menu.aboutToShow.connect(self._update_more_menu)
         self.btn_more.setMenu(self.more_menu)
@@ -855,7 +854,6 @@ class DocumentView(QWidget):
         self.audit_action.setEnabled(
             context is None or context.has_permission("audit.view")
         )
-        self.design_action.setEnabled(can_organization)
         self._update_more_menu()
 
     def apply_profile_features(self, feature_set) -> None:

@@ -283,11 +283,12 @@ def test_collision_retry_and_crash_promotion_never_false_active(service, tmp_pat
 
 
 def test_migration_22_to_23_idempotent_and_new_database(service):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     database = service.database
     database.execute_query("DROP TABLE validation_records")
     database.execute_query("PRAGMA user_version=22")
     database.create_tables(); database.create_tables()
-    assert database.fetch_one("PRAGMA user_version")[0] == 27
+    assert database.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION
     assert database.fetch_all("PRAGMA foreign_key_check") == []
     assert pending(service).status == "PENDING"
 

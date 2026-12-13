@@ -1,7 +1,7 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-                             QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+                             QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from app.ui.icon_provider import IconProvider
 
@@ -9,9 +9,10 @@ from app.ui.icon_provider import IconProvider
 class SettingsCenter(QDialog):
     """Central de acesso aos fluxos existentes, sem persistência paralela."""
 
-    def __init__(self, context, features, actions, parent=None):
+    def __init__(self, context, features, actions, parent=None, theme_manager=None):
         super().__init__(parent)
         self.context, self.features, self.actions = context, features, actions
+        self.theme_manager = theme_manager
         self.setWindowTitle('Configurações — SmartFile')
         self.setObjectName('settingsCenter')
         self.resize(1000, 680)
@@ -29,11 +30,18 @@ class SettingsCenter(QDialog):
         organization = context.active_organization
         individual = getattr(organization, 'usage_type', 'INDIVIDUAL') != 'ORGANIZATION'
         allowed = context.has_permission
+        if not individual and allowed('organization.update') and 'corporate_design' in actions:
+            actions = dict(actions)
+            actions['organization_design'] = actions['corporate_design']
+        self.actions = actions
         self._account_page()
         if not individual and allowed('organization.update'):
+            organization_actions = [('Editar organização', 'organization')]
+            if 'organization_design' in actions:
+                organization_actions.append(('Identidade visual e design corporativo', 'organization_design'))
             self._page('Organização', 'organization', 'Configurações da organização',
-                       f"Organização ativa: {getattr(organization, 'name', '')}", [('Editar organização', 'organization')])
-        self._page('Aparência', 'image', 'Aparência', 'Ainda não há preferências de tema disponíveis.', [])
+                       f"Organização ativa: {getattr(organization, 'name', '')}", organization_actions)
+        self._appearance_page()
         self._page('Idioma', 'documents', 'Idioma', 'Ainda não há seleção de idioma disponível.', [])
         if allowed('organization.update'):
             names = ', '.join(feature.name for feature in features.features) or 'Nenhum'
@@ -64,6 +72,55 @@ class SettingsCenter(QDialog):
         self._page('Sobre o SmartFile', 'app', 'Sobre o SmartFile', 'SmartFile Desktop', [])
         self.categories.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.categories.setCurrentRow(0)
+
+    def _appearance_page(self):
+        self.categories.addItem(QListWidgetItem(IconProvider.icon('image'), 'Aparência'))
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
+        page = QWidget(); layout = QVBoxLayout(page)
+        layout.setContentsMargins(24, 18, 24, 20); layout.setSpacing(14)
+        heading = QLabel('Aparência do SmartFile'); heading.setObjectName('registrationSectionTitle')
+        layout.addWidget(heading)
+        detail = QLabel('O tema e a cor de destaque são aplicados globalmente e salvos na sua conta.')
+        detail.setWordWrap(True); detail.setObjectName('registrationHint'); layout.addWidget(detail)
+        form = QGridLayout(); form.setHorizontalSpacing(16); form.setVerticalSpacing(10)
+        form.addWidget(QLabel('Tema'), 0, 0)
+        self.theme_combo = QComboBox(); self.theme_combo.setObjectName('appearanceTheme')
+        self.theme_combo.addItem('Automático do sistema', 'system')
+        self.theme_combo.addItem('Claro', 'light'); self.theme_combo.addItem('Escuro', 'dark')
+        form.addWidget(self.theme_combo, 0, 1)
+        form.addWidget(QLabel('Cor de destaque'), 1, 0)
+        self.accent_combo = QComboBox(); self.accent_combo.setObjectName('appearanceAccent')
+        self.accent_combo.addItem('Azul', 'blue'); self.accent_combo.addItem('Verde', 'green')
+        self.accent_combo.addItem('Violeta', 'violet'); form.addWidget(self.accent_combo, 1, 1)
+        layout.addLayout(form)
+        self.appearance_preview = QFrame(); self.appearance_preview.setObjectName('appearancePreview')
+        preview_layout = QHBoxLayout(self.appearance_preview)
+        self.appearance_preview_label = QLabel('Prévia global · botões, seleções, tabelas e diálogos')
+        self.appearance_preview_label.setWordWrap(True); preview_layout.addWidget(self.appearance_preview_label, 1)
+        self.appearance_preview_button = QPushButton('Ação selecionada')
+        self.appearance_preview_button.setObjectName('appearancePreviewAction')
+        preview_layout.addWidget(self.appearance_preview_button)
+        layout.addWidget(self.appearance_preview)
+        self.appearance_status = QLabel(''); self.appearance_status.setObjectName('appearanceStatus')
+        layout.addWidget(self.appearance_status); layout.addStretch()
+        scroll.setWidget(page); self.pages.addWidget(scroll)
+        if self.theme_manager:
+            theme = self.theme_manager.theme
+            accent = self.theme_manager.accent
+            self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme)))
+            self.accent_combo.setCurrentIndex(max(0, self.accent_combo.findData(accent)))
+            self.theme_combo.currentIndexChanged.connect(self._apply_appearance)
+            self.accent_combo.currentIndexChanged.connect(self._apply_appearance)
+
+    def _apply_appearance(self, *_):
+        if not self.theme_manager:
+            return
+        try:
+            self.theme_manager.set_preferences(self.theme_combo.currentData(), self.accent_combo.currentData())
+            self.appearance_status.setText('Aparência aplicada e salva.')
+        except Exception as exc:
+            self.appearance_status.setText(str(exc))
+            QMessageBox.warning(self, 'Aparência', str(exc))
 
     def _account_page(self):
         self.categories.addItem(QListWidgetItem(IconProvider.icon('user'), 'Minha conta'))

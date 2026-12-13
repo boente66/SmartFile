@@ -260,6 +260,7 @@ def test_shared_identity_uses_existing_instances_and_rejects_other_organization(
 
 
 def test_upgrade_from_actual_v23_retains_history_and_checks_foreign_keys(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     path=tmp_path/'v23.db';connection=sqlite3.connect(path)
     connection.execute('PRAGMA journal_mode=WAL');connection.execute('PRAGMA synchronous=NORMAL')
     connection.executescript((Path(__file__).parent/'fixtures/schema_v23.sql').read_text())
@@ -267,7 +268,7 @@ def test_upgrade_from_actual_v23_retains_history_and_checks_foreign_keys(tmp_pat
     connection.execute("INSERT INTO history(document_id,action,description,created_at) VALUES (1,'IMPORT','Legacy document','2026-10-12')")
     connection.execute('PRAGMA user_version=23');connection.commit();connection.close()
     upgraded=Database(str(path))
-    assert upgraded.fetch_one('PRAGMA user_version')[0]== 27
+    assert upgraded.fetch_one('PRAGMA user_version')[0]== CURRENT_SCHEMA_VERSION
     assert upgraded.fetch_all('PRAGMA foreign_key_check')==[]
     legacy=upgraded.fetch_one("SELECT * FROM audit_log WHERE description='Legacy document'")
     assert legacy['actor_username']=='LEGACY_UNKNOWN' and legacy['document_uuid']

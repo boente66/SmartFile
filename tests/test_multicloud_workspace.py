@@ -192,10 +192,11 @@ def test_reconciliation_stops_after_first_failure_and_records_actor(tmp_path):
 
 
 def test_schema_21_upgrades_without_reapplying_cloud_migration(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     path=tmp_path/"upgrade.db";database=Database(str(path))
     database.execute_query("PRAGMA user_version=21");database.close()
     migrated=Database(str(path))
-    assert migrated.fetch_one("PRAGMA user_version")[0]== 27
+    assert migrated.fetch_one("PRAGMA user_version")[0]== CURRENT_SCHEMA_VERSION
     assert migrated.fetch_one("SELECT 1 FROM sqlite_master WHERE name='remote_mounts'")
 
 
@@ -207,7 +208,7 @@ def test_schema_26_upgrade_creates_document_events(tmp_path):
     database.execute_query('PRAGMA user_version=26')
     database.close()
     upgraded=Database(str(path))
-    assert upgraded.fetch_one('PRAGMA user_version')[0]==27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     assert upgraded.fetch_one("SELECT 1 FROM sqlite_master WHERE name='document_sync_events'")
     assert upgraded.fetch_one("SELECT 1 FROM sqlite_master WHERE name='document_sync_event_jobs'")
 
@@ -501,6 +502,7 @@ def test_tombstone_blocks_previously_authorized_replication(tmp_path):
 
 
 def test_migration_24_preserves_existing_sync_jobs(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     from app.cloud.cloud_job_queue import CloudJobQueue
     database, context, _, _ = setup_personal(tmp_path)
     org = context.active_organization.id
@@ -524,7 +526,7 @@ def test_migration_24_preserves_existing_sync_jobs(tmp_path):
     conn.execute('PRAGMA user_version=24'); conn.execute('PRAGMA foreign_keys=ON')
     database.close()
     upgraded = Database(str(tmp_path / 'smartfile.db'))
-    assert upgraded.fetch_one('PRAGMA user_version')[0] == 27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     assert CloudJobQueue(upgraded).get(job.id).document_id == cursor.lastrowid
     assert upgraded.fetch_all('PRAGMA foreign_key_check') == []
     upgraded.close()
@@ -684,6 +686,7 @@ def test_account_sync_timestamp_updates_only_without_pending_errors(tmp_path):
 
 
 def test_schema_25_migration_preserves_tombstones(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     database,context,accounts,ids=setup_personal(tmp_path);org=context.active_organization.id
     database.execute_query('''INSERT INTO cloud_deletion_tombstones(organization_id,cloud_account_id,provider,
         mount_id,remote_id,collection_key,logical_path,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)''',
@@ -695,7 +698,7 @@ def test_schema_25_migration_preserves_tombstones(tmp_path):
     conn.execute('PRAGMA user_version=25')
     database.close()
     upgraded=Database(str(tmp_path / 'smartfile.db'))
-    assert upgraded.fetch_one('PRAGMA user_version')[0]==27
+    assert upgraded.fetch_one('PRAGMA user_version')[0] == CURRENT_SCHEMA_VERSION
     row=upgraded.fetch_one('SELECT remote_id,document_uuid FROM cloud_deletion_tombstones')
     assert row['remote_id']=='r' and row['document_uuid'] is None
     assert upgraded.fetch_all('PRAGMA foreign_key_check')==[]

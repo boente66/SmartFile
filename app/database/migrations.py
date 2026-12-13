@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 32
+CURRENT_SCHEMA_VERSION = 33
 GIB = 1024 ** 3
 
 
@@ -1689,6 +1689,16 @@ def _upgrade_user_preferences_v29(connection):
             CHECK (language IN ('pt_BR', 'en', 'es'))
     )""")
 
+def _upgrade_user_preferences_v33(connection):
+    # Tolerate partial legacy fixtures/databases that were stamped with an
+    # earlier schema version without carrying the preferences table.
+    _upgrade_user_preferences_v29(connection)
+    columns = _columns(connection, "user_preferences")
+    if "theme" not in columns:
+        connection.execute("ALTER TABLE user_preferences ADD COLUMN theme TEXT NOT NULL DEFAULT 'system' CHECK(theme IN ('system','light','dark'))")
+    if "accent_color" not in columns:
+        connection.execute("ALTER TABLE user_preferences ADD COLUMN accent_color TEXT NOT NULL DEFAULT 'blue' CHECK(accent_color IN ('blue','green','violet'))")
+
 def _upgrade_departments_v30(connection):
     connection.execute("""CREATE TABLE IF NOT EXISTS departments (
         id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
@@ -1820,6 +1830,8 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 _upgrade_studio_drafts_v31(connection)
             if current < 32:
                 _upgrade_document_patterns_v32(connection)
+            if current < 33:
+                _upgrade_user_preferences_v33(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

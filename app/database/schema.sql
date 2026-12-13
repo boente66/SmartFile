@@ -881,7 +881,11 @@ CREATE TRIGGER IF NOT EXISTS document_classification_no_delete
 CREATE TABLE IF NOT EXISTS user_preferences (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     language TEXT NOT NULL DEFAULT 'pt_BR'
-        CHECK (language IN ('pt_BR', 'en', 'es'))
+        CHECK (language IN ('pt_BR', 'en', 'es')),
+    theme TEXT NOT NULL DEFAULT 'system'
+        CHECK (theme IN ('system', 'light', 'dark')),
+    accent_color TEXT NOT NULL DEFAULT 'blue'
+        CHECK (accent_color IN ('blue', 'green', 'violet'))
 );
 CREATE TABLE IF NOT EXISTS departments (
     id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
