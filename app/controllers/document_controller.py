@@ -31,6 +31,7 @@ from app.models.pdf_viewer_context import PDFViewerContext
 from app.services.organization_feature_service import OrganizationFeatureService
 from app.views.document_import_dialog import DocumentImportDialog
 from app.views.document_code_dialog import DocumentCodeDialog
+from app.views.document_pattern_admin_dialog import DocumentPatternAdminDialog
 from app.services.document_pattern_service import DocumentPatternService
 from app.views.cloud_folder_mapping_dialog import CloudFolderMappingDialog
 from app.workers.cloud_folder_worker import CloudFolderMappingWorker
@@ -129,6 +130,7 @@ class DocumentController:
     def _connect_signals(self):
         self.view.import_requested.connect(self.on_import_document)
         self.view.pattern_import_requested.connect(self.on_import_document_by_code)
+        self.view.pattern_admin_requested.connect(self.on_manage_document_patterns)
         self.view.search_requested.connect(self.on_search_documents)
         self.view.filter_requested.connect(self.on_filter_documents)
         self.view.refresh_requested.connect(self.on_refresh_documents)
@@ -286,6 +288,23 @@ class DocumentController:
             worker.start()
         except Exception as exc:
             QMessageBox.warning(self.view, "Adicionar ao GED", str(exc))
+
+    def on_manage_document_patterns(self):
+        try:
+            if self.session_context is None:
+                raise PermissionError("Entre com uma conta administradora para gerenciar padrões.")
+            if self.session_context.is_system_admin():
+                organizations = self.service.organization_service.list_organizations()
+            else:
+                authorized = {member.organization_id for member in self.session_context.memberships
+                              if member.status == "ACTIVE" and member.role in {"OWNER", "ADMIN"}}
+                organizations = [item for item in self.service.organization_service.list_organizations()
+                                 if item.id in authorized]
+            if not organizations:
+                raise PermissionError("Nenhuma organização disponível para administração de padrões.")
+            DocumentPatternAdminDialog(self.pattern_service, organizations, self.view).exec()
+        except Exception as exc:
+            QMessageBox.warning(self.view, "SmartFile Studio", str(exc))
         self.view.btn_import.setEnabled(False)
         worker.start()
 

@@ -34,6 +34,7 @@ from app.views.widgets.document_details_widget import DocumentDetailsWidget
 class DocumentView(QWidget):
     import_requested = pyqtSignal()
     pattern_import_requested = pyqtSignal()
+    pattern_admin_requested = pyqtSignal()
     search_requested = pyqtSignal(str)
     filter_requested = pyqtSignal(str)
     refresh_requested = pyqtSignal()
@@ -252,6 +253,7 @@ class DocumentView(QWidget):
             ("Novo", "new", self.create_folder_requested.emit),
             ("Importar", "import", self.import_requested.emit),
             ("Por código", "search", self.pattern_import_requested.emit),
+            ("Padrões", "settings", self.pattern_admin_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
             ("Scanner", "scanner", self.scanner_requested.emit),
             ("Visualizar", "visualize", lambda: self._emit_for_selected(self.visualize_requested)),
@@ -283,6 +285,7 @@ class DocumentView(QWidget):
                 self.btn_sync = widget
             if text == "Mais":
                 self.btn_more = widget
+        self.action_buttons["Padrões"].setVisible(False)
         self.more_menu = QMenu(self.btn_more)
         self.more_copy_action = self.more_menu.addAction(
             IconProvider.icon("copy"), "Copiar",
@@ -801,6 +804,12 @@ class DocumentView(QWidget):
         can_organization = context is None or context.has_permission("organization.update")
         self.btn_import.setEnabled(can_import)
         self.action_buttons["Por código"].setEnabled(can_import)
+        organization_id = getattr(getattr(context, "active_organization", None), "id", None)
+        member = next((item for item in getattr(context, "memberships", [])
+                       if item.organization_id == organization_id and item.status == "ACTIVE"), None)
+        can_publish_patterns = bool(context and (
+            context.is_system_admin() or (member and member.role in {"OWNER", "ADMIN"})))
+        self.action_buttons["Padrões"].setVisible(can_publish_patterns)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)

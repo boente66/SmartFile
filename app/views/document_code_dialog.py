@@ -70,8 +70,10 @@ class DocumentCodeDialog(QDialog):
             self.interpretation = result
             self.table.setRowCount(len(result["fields"]))
             for row, field in enumerate(result["fields"]):
-                self.table.setItem(row, 0, QTableWidgetItem(field["label"]))
-                self.table.setItem(row, 1, QTableWidgetItem(str(field["value"])))
+                for column, value in enumerate((field["label"], str(field["value"]))):
+                    item = QTableWidgetItem(value)
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    self.table.setItem(row, column, item)
             self.table.resizeColumnsToContents()
             self.result.setText("Código válido — interpretado conforme o padrão publicado.")
             self.destination.setText(f"Destino identificado: {result['folder_name']} (ID: {result['folder_id']})")
