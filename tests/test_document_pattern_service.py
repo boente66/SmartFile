@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -111,3 +112,28 @@ def test_document_persistence_and_backup_keep_classification_snapshot(studio, tm
     assert restored_row["pattern_version"] == 1
     assert restored_row["original_code"] == row["original_code"]
     restored.close()
+
+
+def test_concurrent_conflicting_publications_serialize(studio):
+    service, _, org, folder = studio
+    definitions = [("hr.first",spec(folder)),("hr.second",spec(folder))]
+    def publish(item):
+        try:
+            service.publish(org,item[0],item[1])
+            return "published"
+        except ValueError as exc:
+            assert "Conflito" in str(exc)
+            return "conflict"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(publish,definitions))
+    assert sorted(results) == ["conflict","published"]
+
+
+def test_active_patterns_are_isolated_by_organization(studio):
+    service, db, org, folder = studio
+    service.publish(org,"hr.dismissal",spec(folder))
+    now = "2026-01-01T00:00:00+00:00"
+    second_org = db.connect().execute("INSERT INTO organizations(name,slug,created_at,updated_at,is_default,status) VALUES ('Outra','outra',?,?,0,'ACTIVE')", (now,now)).lastrowid
+    db.connect().execute("INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')", (second_org,"Destino","now","now"))
+    with pytest.raises(ValueError,match="não encontrado"):
+        service.interpret(second_org,"65_RH_4_1024_RESCISAO_01012024_01122026")
