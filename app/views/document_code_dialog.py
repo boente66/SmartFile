@@ -16,8 +16,8 @@ class DocumentCodeDialog(QDialog):
         apply_import_theme(self)
         self.setWindowTitle("Adicionar documento ao SmartFile")
         self.setObjectName("documentCodeDialog")
-        self.resize(650, 640)
-        self.setMinimumSize(560, 540)
+        self.resize(680, 760)
+        self.setMinimumSize(560, 600)
         self.pattern_service = pattern_service
         self.file_path = file_path
         self.interpretation = None
@@ -70,6 +70,7 @@ class DocumentCodeDialog(QDialog):
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.table.setMinimumHeight(160)
         info_layout.addWidget(self.table, 1)
         root.addWidget(info, 1)
 
@@ -116,6 +117,7 @@ class DocumentCodeDialog(QDialog):
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     self.table.setItem(row, column, item)
             self.table.resizeColumnsToContents()
+            self.table.setMinimumHeight(min(240, 38 + len(result["fields"]) * 30))
             self.result.setText("Código válido · informações extraídas automaticamente do código.")
             self.result.setProperty("valid", True)
             self.result.style().unpolish(self.result); self.result.style().polish(self.result)
