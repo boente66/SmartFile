@@ -30,6 +30,8 @@ from app.models.document_search import DocumentSearchFilters
 from app.models.pdf_viewer_context import PDFViewerContext
 from app.services.organization_feature_service import OrganizationFeatureService
 from app.views.document_import_dialog import DocumentImportDialog
+from app.views.document_code_dialog import DocumentCodeDialog
+from app.services.document_pattern_service import DocumentPatternService
 from app.views.cloud_folder_mapping_dialog import CloudFolderMappingDialog
 from app.workers.cloud_folder_worker import CloudFolderMappingWorker
 from app.controllers.remote_mount_controller import RemoteMountController
@@ -85,6 +87,8 @@ class DocumentController:
         self.main_view = main_view
         self.view = DocumentView()
         self.service = document_service or DocumentService(session_context=session_context)
+        self.pattern_service = DocumentPatternService(self.service.database, session_context,
+                                                      self.service)
         self.convert_controller = convert_controller
         self.pdf_controller = pdf_controller
         self.pdf_viewer_controller = pdf_viewer_controller
@@ -124,6 +128,7 @@ class DocumentController:
 
     def _connect_signals(self):
         self.view.import_requested.connect(self.on_import_document)
+        self.view.pattern_import_requested.connect(self.on_import_document_by_code)
         self.view.search_requested.connect(self.on_search_documents)
         self.view.filter_requested.connect(self.on_filter_documents)
         self.view.refresh_requested.connect(self.on_refresh_documents)
@@ -243,6 +248,44 @@ class DocumentController:
         worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Importação", message) if current() else None)
         worker.finished.connect(lambda w=worker:self._cleanup_import(w))
         worker.finished.connect(worker.deleteLater)
+
+    def on_import_document_by_code(self):
+        if self._import_worker is not None:
+            QMessageBox.information(self.view, "Adicionar ao GED", "Aguarde a importação em andamento terminar.")
+            return
+        try:
+            self.session_context.require_organization_permission(self.service.active_organization_id, "document.import") if self.session_context else None
+            source, _ = QFileDialog.getOpenFileName(self.view, "Selecionar documento", "", "Todos os arquivos (*)")
+            if not source:
+                return
+            allowed = None
+            if self.session_context and self.session_context.is_authenticated():
+                allowed = [item.organization_id for item in self.session_context.memberships]
+            organizations, _folders = self.service.import_destinations(allowed)
+            dialog = DocumentCodeDialog(self.pattern_service, organizations, file_path=source, parent=self.view)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            values = dialog.values()
+            org_id = values["organization_id"]
+            actor = self.service.audit.capture(org_id)
+            worker = FileOperationWorker(
+                lambda progress, cancelled: self.pattern_service.add_document(
+                    org_id, values["code"], source, sync_cloud=values["sync_cloud"],
+                    cancelled=cancelled), audit_actor=actor)
+            self._import_worker = worker
+            def complete(document):
+                if self._import_worker is not worker:
+                    return
+                self._current_folder_id = document.folder_id
+                self._refresh_folders(); self.on_refresh_documents(); self._auto_sync()
+                QMessageBox.information(self.view, "Adicionar ao GED", f"Documento adicionado: {document.name}")
+            worker.succeeded.connect(complete)
+            worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Adicionar ao GED", message))
+            worker.finished.connect(lambda w=worker: self._cleanup_import(w))
+            worker.finished.connect(worker.deleteLater)
+            worker.start()
+        except Exception as exc:
+            QMessageBox.warning(self.view, "Adicionar ao GED", str(exc))
         self.view.btn_import.setEnabled(False)
         worker.start()
 

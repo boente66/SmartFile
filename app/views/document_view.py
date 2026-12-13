@@ -33,6 +33,7 @@ from app.views.widgets.document_details_widget import DocumentDetailsWidget
 
 class DocumentView(QWidget):
     import_requested = pyqtSignal()
+    pattern_import_requested = pyqtSignal()
     search_requested = pyqtSignal(str)
     filter_requested = pyqtSignal(str)
     refresh_requested = pyqtSignal()
@@ -250,6 +251,7 @@ class DocumentView(QWidget):
         action_specs = (
             ("Novo", "new", self.create_folder_requested.emit),
             ("Importar", "import", self.import_requested.emit),
+            ("Por código", "search", self.pattern_import_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
             ("Scanner", "scanner", self.scanner_requested.emit),
             ("Visualizar", "visualize", lambda: self._emit_for_selected(self.visualize_requested)),
@@ -798,6 +800,7 @@ class DocumentView(QWidget):
         can_folder = context is None or context.has_permission("folder.create")
         can_organization = context is None or context.has_permission("organization.update")
         self.btn_import.setEnabled(can_import)
+        self.action_buttons["Por código"].setEnabled(can_import)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)

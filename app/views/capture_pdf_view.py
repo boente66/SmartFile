@@ -33,6 +33,7 @@ class CapturePdfView(QWidget):
     split_requested = pyqtSignal(str)
     save_requested = pyqtSignal(str)
     add_to_ged_requested = pyqtSignal()
+    add_to_ged_by_code_requested = pyqtSignal()
     clear_requested = pyqtSignal()
     refresh_devices_requested = pyqtSignal()
     device_changed = pyqtSignal(str)
@@ -270,7 +271,9 @@ class CapturePdfView(QWidget):
         self.btn_save.clicked.connect(self._choose_save)
         self.btn_ged = QPushButton("Adicionar ao GED..."); self.btn_ged.setObjectName("capturePdfGed")
         IconProvider.apply(self.btn_ged, "import"); self.btn_ged.clicked.connect(self.add_to_ged_requested.emit)
-        layout.addWidget(self.btn_save); layout.addWidget(self.btn_ged)
+        self.btn_ged_code = QPushButton("Por código...")
+        self.btn_ged_code.clicked.connect(self.add_to_ged_by_code_requested.emit)
+        layout.addWidget(self.btn_save); layout.addWidget(self.btn_ged_code); layout.addWidget(self.btn_ged)
         return footer
 
     def set_devices(self, devices: list[str]) -> None:
