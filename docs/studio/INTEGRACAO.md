@@ -16,6 +16,8 @@ A interface operacional de código está em [document_code_dialog.py](../../app/
 
 O registro documental conserva o código original, o identificador e versão do padrão, índices, metadados, origem dos índices, pasta, ator e timestamp. O vínculo `ON DELETE RESTRICT` mantém a referência histórica. Documentos classificados devem continuar na pasta registrada; alterações futuras de padrões não reescrevem seu snapshot.
 
+A migração do Studio usa o schema 32. Ela preserva as migrações 29 (preferências), 30 (departamentos) e 31 (rascunhos isolados) e acrescenta padrões publicados e classificações. A atualização de um banco v31 mantém seus rascunhos.
+
 ## Execução local
 
 ```bash

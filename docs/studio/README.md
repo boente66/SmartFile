@@ -1,6 +1,6 @@
 # SmartFile Studio
 
-O Studio separa definições operacionais de rascunhos. Na Fase 3, a API `DocumentPatternService` publica JSON imutável por organização, registra SHA-256 e versão, mantém histórico e permite desativar a versão ativa. O JSON publicado contém `folder_id` e uma lista ordenada `fields`; cada campo informa `key`, `label`, `type` (`enum`, `integer`, `date` ou `text`) e, para enum, `values`. `display_values` e `date_role` (`admission`/`termination`) são opcionais.
+O Studio separa definições operacionais de rascunhos. Na Fase 3, a API `DocumentPatternService` publica JSON imutável por organização, registra SHA-256 e versão, mantém histórico e permite desativar a versão ativa. A migração adiciona publicação no schema 32 e preserva rascunhos do schema 31. O JSON publicado contém `folder_id` e uma lista ordenada `fields`; cada campo informa `key`, `label`, `type` (`enum`, `integer`, `date` ou `text`) e, para enum, `values`. `display_values` e `date_role` (`admission`/`termination`) são opcionais.
 
 Exemplo mínimo:
 
