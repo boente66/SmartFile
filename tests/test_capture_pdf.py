@@ -158,7 +158,13 @@ def test_import_image_open_and_add_pdf_then_extract(tmp_path: Path):
 def test_capture_view_exposes_single_workspace_actions_and_drag_state():
     application = app(); view = CapturePdfView()
     assert view.btn_scan.text() == "Iniciar Digitalização"
-    assert view.btn_ged.text() == "Adicionar ao GED..."
+    assert view.btn_ged.text() == "Adicionar"
+    requested = []
+    view.add_to_ged_by_code_requested.connect(lambda: requested.append(True))
+    view.page_list.addItem("1")
+    view.set_document_state("Teste", 1, False)
+    view.btn_ged.click()
+    assert requested == [True]
     assert not view.crop_preview.isChecked()
     assert view.scan_panel.isHidden()
     view.btn_advanced.setChecked(True)

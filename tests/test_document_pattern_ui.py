@@ -45,6 +45,8 @@ def test_document_code_dialog_is_readonly_and_invalidates_changes(tmp_path):
     dialog.code.setText("1024")
     dialog.interpret_button.click()
     assert dialog.buttons.button(QDialogButtonBox.StandardButton.Save).isEnabled()
+    assert dialog.matched_pattern.text() == "hr.code — v1 (publicado)"
+    assert dialog.matched_pattern.isReadOnly()
     assert dialog.table.item(0, 0).text() == "Matrícula"
     assert not dialog.table.item(0, 1).flags() & Qt.ItemFlag.ItemIsEditable
     dialog.code.setText("not-a-number")

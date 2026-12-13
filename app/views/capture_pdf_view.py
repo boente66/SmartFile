@@ -208,6 +208,7 @@ class CapturePdfView(QWidget):
         more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         more_menu = QMenu(more)
         self._menu_action(more_menu, "Dividir em arquivos individuais", "pdf_split", self._choose_split_directory)
+        self._menu_action(more_menu, "Adicionar ao GED sem código…", "import", self.add_to_ged_requested.emit)
         self._menu_action(more_menu, "Limpar workspace", "trash", self.clear_requested.emit)
         more.setMenu(more_menu); tools.addWidget(more); tools.addStretch()
         layout.addLayout(tools)
@@ -269,11 +270,10 @@ class CapturePdfView(QWidget):
         layout.addWidget(self.document_label); layout.addStretch(); layout.addWidget(self.count_label); layout.addWidget(self.validation_label); layout.addSpacing(24)
         self.btn_save = QPushButton("Salvar como..."); IconProvider.apply(self.btn_save, "pdf_save")
         self.btn_save.clicked.connect(self._choose_save)
-        self.btn_ged = QPushButton("Adicionar ao GED..."); self.btn_ged.setObjectName("capturePdfGed")
-        IconProvider.apply(self.btn_ged, "import"); self.btn_ged.clicked.connect(self.add_to_ged_requested.emit)
-        self.btn_ged_code = QPushButton("Por código...")
-        self.btn_ged_code.clicked.connect(self.add_to_ged_by_code_requested.emit)
-        layout.addWidget(self.btn_save); layout.addWidget(self.btn_ged_code); layout.addWidget(self.btn_ged)
+        self.btn_ged = QPushButton("Adicionar"); self.btn_ged.setObjectName("capturePdfGed")
+        self.btn_ged.setToolTip("Interpretar o código documental e adicionar ao GED")
+        IconProvider.apply(self.btn_ged, "import"); self.btn_ged.clicked.connect(self.add_to_ged_by_code_requested.emit)
+        layout.addWidget(self.btn_save); layout.addWidget(self.btn_ged)
         return footer
 
     def set_devices(self, devices: list[str]) -> None:

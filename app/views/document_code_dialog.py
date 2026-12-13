@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
+    QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout)
 
 from app.views.widgets.dialog_theme import apply_import_theme
@@ -15,39 +15,74 @@ class DocumentCodeDialog(QDialog):
         super().__init__(parent)
         apply_import_theme(self)
         self.setWindowTitle("Adicionar documento ao SmartFile")
-        self.resize(640, 580)
+        self.setObjectName("documentCodeDialog")
+        self.resize(650, 640)
+        self.setMinimumSize(560, 540)
         self.pattern_service = pattern_service
         self.file_path = file_path
         self.interpretation = None
+
         root = QVBoxLayout(self)
+        root.setContentsMargins(18, 16, 18, 16)
+        root.setSpacing(12)
+        title_row = QHBoxLayout()
+        mark = QLabel("＋"); mark.setObjectName("documentCodeMark")
         title = QLabel("Adicionar documento ao SmartFile"); title.setObjectName("dialogTitle")
-        root.addWidget(title)
-        form = QFormLayout()
-        self.organization = QComboBox()
+        title_row.addWidget(mark); title_row.addWidget(title, 1)
+        root.addLayout(title_row)
+
+        identity = QFrame(); identity.setObjectName("documentCodeIdentity")
+        identity_layout = QFormLayout(identity)
+        identity_layout.setContentsMargins(12, 10, 12, 10)
+        identity_layout.setSpacing(8)
+        self.organization = QComboBox(); self.organization.setObjectName("documentCodeOrganization")
         for item in organizations:
             self.organization.addItem(item.name, item.id)
-        form.addRow("Organização:", self.organization)
-        root.addLayout(form)
-        root.addWidget(QLabel("Código documental:"))
+        identity_layout.addRow("Organização:", self.organization)
+        self.matched_pattern = QLineEdit(); self.matched_pattern.setObjectName("documentCodePattern")
+        self.matched_pattern.setReadOnly(True)
+        self.matched_pattern.setPlaceholderText("Identificado automaticamente após interpretar")
+        identity_layout.addRow("Padrão identificado:", self.matched_pattern)
+        root.addWidget(identity)
+
+        code_title = QLabel("Código documental"); code_title.setObjectName("documentCodeSectionTitle")
+        root.addWidget(code_title)
         code_row = QHBoxLayout()
-        self.code = QLineEdit(); self.code.setPlaceholderText("Informe o código documental")
-        self.interpret_button = QPushButton("Interpretar")
+        self.code = QLineEdit(); self.code.setObjectName("documentCodeInput")
+        self.code.setPlaceholderText("Digite o código documental completo")
+        self.interpret_button = QPushButton("Interpretar"); self.interpret_button.setObjectName("documentCodeInterpret")
         code_row.addWidget(self.code, 1); code_row.addWidget(self.interpret_button)
         root.addLayout(code_row)
+
         self.result = QLabel("Informe o código e selecione Interpretar.")
-        self.result.setWordWrap(True); root.addWidget(self.result)
-        self.table = QTableWidget(0, 2); self.table.setHorizontalHeaderLabels(["Campo", "Valor"])
+        self.result.setObjectName("documentCodeResult"); self.result.setWordWrap(True)
+        root.addWidget(self.result)
+
+        info = QFrame(); info.setObjectName("documentCodeInfo")
+        info_layout = QVBoxLayout(info); info_layout.setContentsMargins(0, 0, 0, 0); info_layout.setSpacing(0)
+        info_heading = QLabel("ⓘ  Informações interpretadas · somente leitura")
+        info_heading.setObjectName("documentCodeInfoHeading"); info_layout.addWidget(info_heading)
+        self.table = QTableWidget(0, 2); self.table.setObjectName("documentCodeFields")
+        self.table.setHorizontalHeaderLabels(["Campo", "Valor"])
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().hide()
+        self.table.setAlternatingRowColors(True)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        root.addWidget(self.table)
-        self.destination = QLabel("Destino ainda não identificado")
-        self.destination.setWordWrap(True); root.addWidget(self.destination)
-        self.sync = QCheckBox("Sincronizar com a nuvem vinculada"); self.sync.setChecked(True)
-        root.addWidget(self.sync)
+        self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        info_layout.addWidget(self.table, 1)
+        root.addWidget(info, 1)
+
+        self.destination = QLabel("▰  Destino ainda não identificado")
+        self.destination.setObjectName("documentCodeDestination"); self.destination.setWordWrap(True)
+        root.addWidget(self.destination)
+        self.sync = QCheckBox("Sincronizar com a nuvem vinculada"); self.sync.setObjectName("documentCodeSync")
+        self.sync.setChecked(True); root.addWidget(self.sync)
+
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Save)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
-        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Adicionar ao GED")
-        self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(False)
+        save = self.buttons.button(QDialogButtonBox.StandardButton.Save)
+        save.setText("Adicionar ao GED"); save.setObjectName("documentCodeSave"); save.setEnabled(False)
         root.addWidget(self.buttons)
         self.interpret_button.clicked.connect(self.interpret)
         self.code.textChanged.connect(self.invalidate)
@@ -59,15 +94,21 @@ class DocumentCodeDialog(QDialog):
         self.interpretation = None
         self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(False)
         self.result.setText("Código pendente de interpretação.")
+        self.result.setProperty("valid", False)
+        self.result.style().unpolish(self.result); self.result.style().polish(self.result)
+        self.matched_pattern.clear()
         self.table.setRowCount(0)
-        self.destination.setText("Destino ainda não identificado")
+        self.destination.setText("▰  Destino ainda não identificado")
 
     def interpret(self):
         self.invalidate()
         try:
             organization_id = self.organization.currentData()
+            if organization_id is None:
+                raise ValueError("Selecione uma organização autorizada.")
             result = self.pattern_service.interpret(organization_id, self.code.text().strip())
             self.interpretation = result
+            self.matched_pattern.setText(f"{result['pattern_key']} — v{result['pattern_version']} (publicado)")
             self.table.setRowCount(len(result["fields"]))
             for row, field in enumerate(result["fields"]):
                 for column, value in enumerate((field["label"], str(field["value"]))):
@@ -75,11 +116,13 @@ class DocumentCodeDialog(QDialog):
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     self.table.setItem(row, column, item)
             self.table.resizeColumnsToContents()
-            self.result.setText("Código válido — interpretado conforme o padrão publicado.")
-            self.destination.setText(f"Destino identificado: {result['folder_name']} (ID: {result['folder_id']})")
+            self.result.setText("Código válido · informações extraídas automaticamente do código.")
+            self.result.setProperty("valid", True)
+            self.result.style().unpolish(self.result); self.result.style().polish(self.result)
+            self.destination.setText(f"▰  Destino identificado\n{result['folder_name']} (ID: {result['folder_id']})")
             self.buttons.button(QDialogButtonBox.StandardButton.Save).setEnabled(True)
         except Exception as exc:
-            self.result.setText(f"Código inválido: {exc}")
+            self.result.setText(f"Código inválido · {exc}")
 
     def values(self):
         return {"organization_id": self.organization.currentData(), "code": self.code.text().strip(),

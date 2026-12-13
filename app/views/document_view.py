@@ -265,6 +265,7 @@ class DocumentView(QWidget):
             ("Mais", "more", lambda: None),
             ("Sincronizar", "cloud_sync", lambda: None),
         )
+        primary_toolbar_actions = {"Novo", "Importar", "Abrir", "Favorito", "Excluir", "Mais", "Sincronizar"}
         for text, icon, callback in action_specs:
             widget = self._icon_button(text, icon)
             widget.setProperty("actionText", text)
@@ -276,8 +277,11 @@ class DocumentView(QWidget):
             widget.clicked.connect(callback)
             if text == "Sincronizar":
                 actions.addStretch(1)
-            actions.addWidget(widget)
-            self.document_toolbar_buttons.append(widget)
+            if text in primary_toolbar_actions:
+                actions.addWidget(widget)
+                self.document_toolbar_buttons.append(widget)
+            else:
+                widget.hide()
             self.action_buttons[text] = widget
             if text == "Importar":
                 self.btn_import = widget
@@ -305,6 +309,16 @@ class DocumentView(QWidget):
             IconProvider.icon("action_trash"), "Mover para lixeira",
             lambda: self._emit_for_selected(self.delete_requested),
         )
+        self.more_pattern_action = self.more_menu.addAction(IconProvider.icon("viewer_search"), "Adicionar por código…", self.pattern_import_requested.emit)
+        self.more_studio_action = self.more_menu.addAction(IconProvider.icon("provider_settings"), "SmartFile Studio…", self.pattern_admin_requested.emit)
+        self.more_menu.addSeparator()
+        self.more_tools_actions = [
+            self.more_menu.addAction(IconProvider.icon("scanner"), "Captura e PDF", self.scanner_requested.emit),
+            self.more_menu.addAction(IconProvider.icon("visualize"), "Visualizar documento", lambda: self._emit_for_selected(self.visualize_requested)),
+            self.more_menu.addAction(IconProvider.icon("pdf"), "Ferramentas de PDF", lambda: self._emit_for_selected(self.pdf_tools_requested)),
+            self.more_menu.addAction(IconProvider.icon("converter"), "Converter", lambda: self._emit_for_selected(self.convert_requested)),
+            self.more_menu.addAction(IconProvider.icon("sign"), "Assinar", lambda: self._emit_for_selected(self.sign_requested)),
+        ]
         self.more_copy_action.setShortcut(QKeySequence.StandardKey.Copy)
         self.more_paste_action.setShortcut(QKeySequence.StandardKey.Paste)
         self.more_rename_action.setShortcut(QKeySequence(Qt.Key.Key_F2))
@@ -807,16 +821,24 @@ class DocumentView(QWidget):
         can_organization = context is None or context.has_permission("organization.update")
         self.btn_import.setEnabled(can_import)
         self.action_buttons["Por código"].setEnabled(can_import)
+        self.more_pattern_action.setEnabled(can_import)
         organization_id = getattr(getattr(context, "active_organization", None), "id", None)
         member = next((item for item in getattr(context, "memberships", [])
                        if item.organization_id == organization_id and item.status == "ACTIVE"), None)
         can_publish_patterns = bool(context and (
             context.is_system_admin() or (member and member.role in {"OWNER", "ADMIN"})))
         self.action_buttons["Studio"].setVisible(can_publish_patterns)
+        self.more_studio_action.setVisible(can_publish_patterns)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)
         can_tools = context is None or context.has_permission("tools.use")
+        for action in self.more_tools_actions:
+            action.setVisible(can_tools)
+        self.more_tools_actions[1].setEnabled(can_update)
+        self.more_tools_actions[2].setEnabled(can_update)
+        self.more_tools_actions[3].setEnabled(can_update)
+        self.more_tools_actions[4].setEnabled(can_update)
         for name in ("Scanner", "PDF Tools", "Converter", "Assinar"):
             self.action_buttons[name].setEnabled(can_tools)
         self.btn_new_folder.setEnabled(can_folder)
