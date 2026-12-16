@@ -129,10 +129,12 @@ configuração anterior permanece válida.
 
 ### Cadastro de conta e organização
 
-![Tela de cadastro de conta e organização do SmartFile](assets/screenshots/smartfile-cadastro.png)
+Prévia do cadastro da Fase 2 em desenvolvimento; a interface ainda não integra a beta.10 publicada.
 
-O procedimento ilustrado completo — dados pessoais, organização, template,
-revisão e códigos de recuperação — está disponível no
+![Escolha do tipo de utilização no cadastro do SmartFile](docs/images/cadastro/tipo-utilizacao.png)
+
+O procedimento ilustrado completo — dados pessoais, tipo de utilização,
+configuração, resumo e códigos de recuperação — está disponível no
 [Manual do Usuário](docs/Manual_Usuario.md#3-primeiro-acesso).
 
 ## Camada de Nuvem

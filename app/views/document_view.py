@@ -33,6 +33,8 @@ from app.views.widgets.document_details_widget import DocumentDetailsWidget
 
 class DocumentView(QWidget):
     import_requested = pyqtSignal()
+    pattern_import_requested = pyqtSignal()
+    pattern_admin_requested = pyqtSignal()
     search_requested = pyqtSignal(str)
     filter_requested = pyqtSignal(str)
     refresh_requested = pyqtSignal()
@@ -250,17 +252,18 @@ class DocumentView(QWidget):
         action_specs = (
             ("Novo", "new", self.create_folder_requested.emit),
             ("Importar", "import", self.import_requested.emit),
+            ("Por código", "viewer_search", self.pattern_import_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
             ("Scanner", "scanner", self.scanner_requested.emit),
             ("Visualizar", "visualize", lambda: self._emit_for_selected(self.visualize_requested)),
             ("PDF Tools", "pdf", lambda: self._emit_for_selected(self.pdf_tools_requested)),
             ("Converter", "converter", lambda: self._emit_for_selected(self.convert_requested)),
-            ("Assinar", "sign", lambda: self._emit_for_selected(self.sign_requested)),
             ("Favorito", "action_star", lambda: self._emit_for_selected(self.favorite_requested)),
             ("Excluir", "action_trash", lambda: self._emit_for_selected(self.delete_requested)),
             ("Mais", "more", lambda: None),
             ("Sincronizar", "cloud_sync", lambda: None),
         )
+        primary_toolbar_actions = {"Novo", "Importar", "Abrir", "Favorito", "Excluir", "Mais", "Sincronizar"}
         for text, icon, callback in action_specs:
             widget = self._icon_button(text, icon)
             widget.setProperty("actionText", text)
@@ -272,8 +275,11 @@ class DocumentView(QWidget):
             widget.clicked.connect(callback)
             if text == "Sincronizar":
                 actions.addStretch(1)
-            actions.addWidget(widget)
-            self.document_toolbar_buttons.append(widget)
+            if text in primary_toolbar_actions:
+                actions.addWidget(widget)
+                self.document_toolbar_buttons.append(widget)
+            else:
+                widget.hide()
             self.action_buttons[text] = widget
             if text == "Importar":
                 self.btn_import = widget
@@ -297,6 +303,14 @@ class DocumentView(QWidget):
             IconProvider.icon("action_trash"), "Mover para lixeira",
             lambda: self._emit_for_selected(self.delete_requested),
         )
+        self.more_pattern_action = self.more_menu.addAction(IconProvider.icon("viewer_search"), "Adicionar por código…", self.pattern_import_requested.emit)
+        self.more_menu.addSeparator()
+        self.more_tools_actions = [
+            self.more_menu.addAction(IconProvider.icon("scanner"), "Captura e PDF", self.scanner_requested.emit),
+            self.more_menu.addAction(IconProvider.icon("visualize"), "Visualizar documento", lambda: self._emit_for_selected(self.visualize_requested)),
+            self.more_menu.addAction(IconProvider.icon("pdf"), "Ferramentas de PDF", lambda: self._emit_for_selected(self.pdf_tools_requested)),
+            self.more_menu.addAction(IconProvider.icon("converter"), "Converter", lambda: self._emit_for_selected(self.convert_requested)),
+        ]
         self.more_copy_action.setShortcut(QKeySequence.StandardKey.Copy)
         self.more_paste_action.setShortcut(QKeySequence.StandardKey.Paste)
         self.more_rename_action.setShortcut(QKeySequence(Qt.Key.Key_F2))
@@ -338,7 +352,6 @@ class DocumentView(QWidget):
             IconProvider.icon("history"), "Histórico auditável",
             self.audit_history_requested.emit,
         )
-        self.design_action = self.enterprise_menu.addAction('Modo Design Corporativo…',self.corporate_design_requested.emit)
         self.more_document_audit = self.more_menu.addAction('Documento → Histórico/Auditoria',lambda:self.document_audit_requested.emit(self.selected_document_id()))
         self.more_menu.aboutToShow.connect(self._update_more_menu)
         self.btn_more.setMenu(self.more_menu)
@@ -798,11 +811,18 @@ class DocumentView(QWidget):
         can_folder = context is None or context.has_permission("folder.create")
         can_organization = context is None or context.has_permission("organization.update")
         self.btn_import.setEnabled(can_import)
+        self.action_buttons["Por código"].setEnabled(can_import)
+        self.more_pattern_action.setEnabled(can_import)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)
         can_tools = context is None or context.has_permission("tools.use")
-        for name in ("Scanner", "PDF Tools", "Converter", "Assinar"):
+        for action in self.more_tools_actions:
+            action.setVisible(can_tools)
+        self.more_tools_actions[1].setEnabled(can_update)
+        self.more_tools_actions[2].setEnabled(can_update)
+        self.more_tools_actions[3].setEnabled(can_update)
+        for name in ("Scanner", "PDF Tools", "Converter"):
             self.action_buttons[name].setEnabled(can_tools)
         self.btn_new_folder.setEnabled(can_folder)
         self.btn_rename_folder.setEnabled(can_folder)
@@ -818,7 +838,6 @@ class DocumentView(QWidget):
         self.audit_action.setEnabled(
             context is None or context.has_permission("audit.view")
         )
-        self.design_action.setEnabled(can_organization)
         self._update_more_menu()
 
     def apply_profile_features(self, feature_set) -> None:
@@ -839,7 +858,6 @@ class DocumentView(QWidget):
                 feature_set.has("audit_history"),
             ))
         )
-        self.action_buttons["Assinar"].setVisible(feature_set.has("digital_signature"))
         self.btn_remote_mount.setVisible(feature_set.has("multicloud_workspace"))
         if not feature_set.has("cloud_sync"):
             self.cloud_combo.setCurrentIndex(0)

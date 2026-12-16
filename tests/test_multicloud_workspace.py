@@ -193,6 +193,7 @@ def test_reconciliation_stops_after_first_failure_and_records_actor(tmp_path):
 
 
 def test_schema_21_upgrades_without_reapplying_cloud_migration(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     path=tmp_path/"upgrade.db";database=Database(str(path))
     database.execute_query("PRAGMA user_version=21");database.close()
     migrated=Database(str(path))
@@ -506,6 +507,7 @@ def test_tombstone_blocks_previously_authorized_replication(tmp_path):
 
 
 def test_migration_24_preserves_existing_sync_jobs(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     from app.cloud.cloud_job_queue import CloudJobQueue
     database, context, _, _ = setup_personal(tmp_path)
     org = context.active_organization.id
@@ -689,6 +691,7 @@ def test_account_sync_timestamp_updates_only_without_pending_errors(tmp_path):
 
 
 def test_schema_25_migration_preserves_tombstones(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     database,context,accounts,ids=setup_personal(tmp_path);org=context.active_organization.id
     database.execute_query('''INSERT INTO cloud_deletion_tombstones(organization_id,cloud_account_id,provider,
         mount_id,remote_id,collection_key,logical_path,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)''',

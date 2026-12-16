@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 30
+CURRENT_SCHEMA_VERSION = 33
 GIB = 1024 ** 3
 
 
@@ -1682,6 +1682,86 @@ def _upgrade_document_events_v27(connection):
         PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
         FOREIGN KEY(job_id) REFERENCES sync_jobs(id))''')
 
+def _upgrade_user_preferences_v29(connection):
+    connection.execute("""CREATE TABLE IF NOT EXISTS user_preferences (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        language TEXT NOT NULL DEFAULT 'pt_BR'
+            CHECK (language IN ('pt_BR', 'en', 'es'))
+    )""")
+
+def _upgrade_user_preferences_v33(connection):
+    # Tolerate partial legacy fixtures/databases that were stamped with an
+    # earlier schema version without carrying the preferences table.
+    _upgrade_user_preferences_v29(connection)
+    columns = _columns(connection, "user_preferences")
+    if "theme" not in columns:
+        connection.execute("ALTER TABLE user_preferences ADD COLUMN theme TEXT NOT NULL DEFAULT 'system' CHECK(theme IN ('system','light','dark'))")
+    if "accent_color" not in columns:
+        connection.execute("ALTER TABLE user_preferences ADD COLUMN accent_color TEXT NOT NULL DEFAULT 'blue' CHECK(accent_color IN ('blue','green','violet'))")
+
+def _upgrade_departments_v30(connection):
+    connection.execute("""CREATE TABLE IF NOT EXISTS departments (
+        id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
+        name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
+        UNIQUE(organization_id, name), UNIQUE(id, organization_id),
+        FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS department_members (
+        organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+        PRIMARY KEY(organization_id, user_id),
+        FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
+        FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
+    )""")
+
+def _upgrade_studio_drafts_v31(connection):
+    connection.execute("""CREATE TABLE IF NOT EXISTS studio_drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        organization_id INTEGER NOT NULL REFERENCES organizations(id),
+        name TEXT NOT NULL COLLATE NOCASE,
+        pattern_json TEXT NOT NULL,
+        bindings_json TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+        updated_at TEXT NOT NULL,
+        updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        UNIQUE (organization_id, name)
+    )""")
+
+def _upgrade_document_patterns_v32(connection):
+    connection.executescript('''
+    CREATE TABLE IF NOT EXISTS document_patterns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+      pattern_key TEXT NOT NULL, version INTEGER NOT NULL, definition_json TEXT NOT NULL,
+      definition_sha256 TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('ACTIVE','INACTIVE')),
+      published_by INTEGER, published_at TEXT NOT NULL, UNIQUE(organization_id,pattern_key,version));
+    CREATE INDEX IF NOT EXISTS idx_document_patterns_active
+      ON document_patterns(organization_id,status,pattern_key);
+    CREATE TABLE IF NOT EXISTS document_classifications (
+      document_id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL,
+      original_code TEXT NOT NULL, pattern_id INTEGER NOT NULL, pattern_version INTEGER NOT NULL,
+      indices_json TEXT NOT NULL, metadata_json TEXT NOT NULL, index_origins_json TEXT NOT NULL,
+      destination_folder_id INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL,
+      FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT,
+      FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT);
+    CREATE INDEX IF NOT EXISTS idx_document_classifications_org
+      ON document_classifications(organization_id,created_at);
+    CREATE TRIGGER IF NOT EXISTS document_pattern_definition_immutable
+      BEFORE UPDATE ON document_patterns
+      WHEN NEW.organization_id IS NOT OLD.organization_id OR NEW.pattern_key IS NOT OLD.pattern_key
+        OR NEW.version IS NOT OLD.version OR NEW.definition_json IS NOT OLD.definition_json
+        OR NEW.definition_sha256 IS NOT OLD.definition_sha256 OR NEW.published_by IS NOT OLD.published_by
+        OR NEW.published_at IS NOT OLD.published_at
+      BEGIN SELECT RAISE(ABORT,'Published pattern definitions are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS document_pattern_no_delete
+      BEFORE DELETE ON document_patterns
+      BEGIN SELECT RAISE(ABORT,'Published pattern history cannot be deleted'); END;
+    CREATE TRIGGER IF NOT EXISTS document_classification_no_update
+      BEFORE UPDATE ON document_classifications
+      BEGIN SELECT RAISE(ABORT,'Document classification snapshots are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS document_classification_no_delete
+      BEFORE DELETE ON document_classifications
+      BEGIN SELECT RAISE(ABORT,'Document classification snapshots cannot be deleted'); END;
+    ''')
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1743,28 +1823,15 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                     connection.execute("ALTER TABLE organizations ADD COLUMN usage_type TEXT NOT NULL DEFAULT 'INDIVIDUAL'")
                     connection.execute("UPDATE organizations SET usage_type='ORGANIZATION' WHERE profile_code='BUSINESS'")
             if current < 29:
-                if not connection.in_transaction:
-                    connection.execute("BEGIN IMMEDIATE")
-                connection.execute("""CREATE TABLE IF NOT EXISTS user_preferences (
-                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                    language TEXT NOT NULL DEFAULT 'pt_BR'
-                        CHECK (language IN ('pt_BR', 'en', 'es'))
-                )""")
+                _upgrade_user_preferences_v29(connection)
             if current < 30:
-                if not connection.in_transaction:
-                    connection.execute("BEGIN IMMEDIATE")
-                connection.execute("""CREATE TABLE IF NOT EXISTS departments (
-                    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
-                    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
-                    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
-                    FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
-                )""")
-                connection.execute("""CREATE TABLE IF NOT EXISTS department_members (
-                    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-                    PRIMARY KEY(organization_id, user_id),
-                    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
-                    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
-                )""")
+                _upgrade_departments_v30(connection)
+            if current < 31:
+                _upgrade_studio_drafts_v31(connection)
+            if current < 32:
+                _upgrade_document_patterns_v32(connection)
+            if current < 33:
+                _upgrade_user_preferences_v33(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

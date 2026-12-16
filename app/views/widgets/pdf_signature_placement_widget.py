@@ -15,7 +15,7 @@ class PDFSignaturePlacementWidget(QWidget):
         self._mode = "draw"
         self._origin = QPoint()
         self._move_offset = QPoint()
-        self.setMinimumSize(380, 460)
+        self.setMinimumSize(260, 240)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
     def mousePressEvent(self, event: QMouseEvent):

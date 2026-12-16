@@ -84,6 +84,10 @@ original, com UUID, SHA-256, estado de fila e timestamps de envio/recebimento.
 
 A interface gráfica é construída com PyQt6.
 
+Para configurar tipos documentais, consulte o [Manual para desenvolvedores —
+Tipos documentais e JSON](Manual_Desenvolvedor_Tipos_Documentais.md). Ele cobre
+o formato da definição, validação, ensaio e publicação pelo SmartFile Studio.
+
 ## Validação documental e artefatos canônicos
 
 A composição no AppController injeta DocumentValidationService,

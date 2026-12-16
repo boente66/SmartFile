@@ -13,6 +13,8 @@ from app.services.capture_pdf_service import CapturePdfService
 from app.services.document_geometry_service import DocumentGeometryService
 from time import perf_counter
 from app.services.document_service import DocumentService
+from app.services.document_pattern_service import DocumentPatternService
+from app.views.document_code_dialog import DocumentCodeDialog
 from app.services.scan_service import ScanService
 from app.utils.file_naming import safe_output_path
 from app.views.capture_pdf_view import CapturePdfView
@@ -35,6 +37,8 @@ class CapturePdfController:
     ):
         self.workspace = workspace
         self.document_service = document_service
+        self.pattern_service = DocumentPatternService(document_service.database, session_context,
+                                                      document_service)
         self.imported_callback = imported_callback
         self.session_context = session_context
         self.view = CapturePdfView()
@@ -75,6 +79,7 @@ class CapturePdfController:
         self.view.split_requested.connect(self.on_split_pdf)
         self.view.save_requested.connect(self.on_save_pdf)
         self.view.add_to_ged_requested.connect(self.on_add_to_ged)
+        self.view.add_to_ged_by_code_requested.connect(self.on_add_to_ged_by_code)
         self.view.clear_requested.connect(self.on_clear_requested)
         self.view.refresh_devices_requested.connect(self._load_devices)
         self.view.device_changed.connect(self._load_sources)
@@ -421,6 +426,52 @@ class CapturePdfController:
                 CapturePdfService.close_pages(snapshot)
 
         self._start_operation(task, self._on_ged_succeeded, "Adicionar ao SmartFile", organization_id=metadata["organization_id"])
+
+    def on_add_to_ged_by_code(self) -> None:
+        if not self._allow_tools():
+            return
+        if self._geometry_workers or self._render_worker is not None or self._render_pending:
+            QMessageBox.information(self.view, "Enquadramento", "Aguarde a atualização da prévia antes de salvar.")
+            return
+        if not self.state.pages:
+            QMessageBox.warning(self.view, "Adicionar ao GED", "Nenhuma página disponível.")
+            return
+        try:
+            allowed = None
+            if self.session_context and self.session_context.is_authenticated():
+                allowed = [member.organization_id for member in self.session_context.memberships]
+            organizations, folders = self.document_service.import_destinations(allowed)
+            dialog = DocumentCodeDialog(self.pattern_service, organizations,
+                                        folders_by_organization=folders, parent=self.view)
+            dialog.title_input.setText(self.state.output_name or "Documento digitalizado")
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            values = dialog.values()
+            organization_id = values["organization_id"]
+            snapshot = self.state.snapshot()
+            temporary = self.document_service.database.paths.temp / f"capture-pdf-{uuid4()}.pdf"
+            source_type = "SCANNER" if self.state.source == "SCANNER" else "PDF_TOOLS"
+            def task(progress, cancelled):
+                try:
+                    progress(10, "Gerando documento final")
+                    if cancelled(): raise InterruptedError
+                    CapturePdfService.materialize(snapshot, temporary)
+                    progress(55, "Validando documento e adicionando ao SmartFile")
+                    if cancelled(): raise InterruptedError
+                    if values["mode"] == "manual":
+                        return self.document_service.import_document(
+                            str(temporary), values["folder_id"], organization_id=organization_id,
+                            title=values["title"], description=values["description"],
+                            source_type=source_type, sync_cloud=values["sync_cloud"], cancelled=cancelled)
+                    return self.pattern_service.add_document(organization_id, values["code"],
+                        str(temporary), sync_cloud=values["sync_cloud"], source_type=source_type,
+                        cancelled=cancelled)
+                finally:
+                    temporary.unlink(missing_ok=True)
+                    CapturePdfService.close_pages(snapshot)
+            self._start_operation(task, self._on_ged_succeeded, "Adicionar ao SmartFile", organization_id=organization_id)
+        except Exception as exc:
+            QMessageBox.warning(self.view, "Adicionar ao GED", str(exc))
 
     def _on_ged_succeeded(self, document) -> None:
         self.state.dirty = False

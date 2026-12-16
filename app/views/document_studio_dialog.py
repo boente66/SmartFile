@@ -1,0 +1,579 @@
+from __future__ import annotations
+
+import json
+
+from PyQt6.QtCore import QRegularExpression, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QGuiApplication, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtWidgets import (
+    QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
+
+from app.ui.icon_provider import IconProvider
+
+
+class DocumentStudioDialog(QDialog):
+    """Workspace for draft editing, dry runs, validation and immutable publishing."""
+
+    FOLDER_ROLE = Qt.ItemDataRole.UserRole
+    DRAFT_ROLE = Qt.ItemDataRole.UserRole + 1
+
+    TEXT = {
+        "pt_BR": {
+            "title": "SmartFile Studio", "subtitle": "Administração de padrões documentais — criação, ensaio, validação e publicação",
+            "drafts": "Rascunhos e ensaios", "published": "Padrões publicados", "history": "Histórico e auditoria",
+            "organization": "Organização", "folders": "Pastas da organização", "draft_list": "Rascunhos",
+            "name": "Identificador do padrão", "json": "Padrão (JSON)", "preview": "Visualização",
+            "test": "Ensaio do padrão", "code": "Código documental", "run": "Executar ensaio",
+            "save": "Salvar rascunho", "validate": "Validar", "publish_action": "Publicar padrão",
+            "new": "Novo rascunho", "destination": "Destino", "unbound": "Clique com o botão esquerdo em uma pasta para vinculá-la",
+            "fields": "Informações interpretadas", "indices": "Índices aplicados", "success": "Ensaio aprovado",
+            "invalid": "Ensaio recusado", "empty_code": "Informe o código documental para executar o ensaio.",
+            "choose_draft": "Selecione um rascunho ou crie um novo.", "saved": "Rascunho salvo (revisão {revision}).",
+            "validated": "Padrão válido. Destino: {folder} (ID: {folder_id}).",
+            "published_ok": "Padrão publicado como versão {version}.", "no_drafts": "Nenhum rascunho nesta organização.",
+            "deactivate": "Desativar selecionado", "refresh": "Atualizar", "status": "Estado",
+            "version": "Versão", "hash": "SHA-256", "published_at": "Publicado em (UTC)",
+            "updated_at": "Atualizado em (UTC)", "test_hint": "O ensaio não publica nem grava documentos.",
+            "json_error": "JSON inválido: {error}", "audit_action": "Ação", "user": "Usuário",
+            "date": "Data (UTC)", "pattern": "Padrão", "key": "Chave", "label": "Rótulo",
+            "type": "Tipo", "field": "Campo", "value": "Valor", "audit_section": "Eventos de auditoria",
+            "draft_placeholder": "Cole ou edite a definição JSON do padrão.",
+            "validate_before_publish": "Valide a definição atual antes de publicar.",
+        },
+        "en": {
+            "title": "SmartFile Studio", "subtitle": "Document pattern administration — creation, dry run, validation and publishing",
+            "drafts": "Drafts and tests", "published": "Published patterns", "history": "History and audit",
+            "organization": "Organization", "folders": "Organization folders", "draft_list": "Drafts",
+            "name": "Pattern identifier", "json": "Pattern (JSON)", "preview": "Preview",
+            "test": "Pattern dry run", "code": "Document code", "run": "Run test",
+            "save": "Save draft", "validate": "Validate", "publish_action": "Publish pattern",
+            "new": "New draft", "destination": "Destination", "unbound": "Left-click a folder to bind it",
+            "fields": "Interpreted information", "indices": "Applied indexes", "success": "Test passed",
+            "invalid": "Test rejected", "empty_code": "Enter a document code to run the test.",
+            "choose_draft": "Select a draft or create a new one.", "saved": "Draft saved (revision {revision}).",
+            "validated": "Pattern is valid. Destination: {folder} (ID: {folder_id}).",
+            "published_ok": "Pattern published as version {version}.", "no_drafts": "No drafts in this organization.",
+            "deactivate": "Deactivate selected", "refresh": "Refresh", "status": "Status",
+            "version": "Version", "hash": "SHA-256", "published_at": "Published at (UTC)",
+            "updated_at": "Updated at (UTC)", "test_hint": "The test does not publish or save documents.",
+            "json_error": "Invalid JSON: {error}", "audit_action": "Action", "user": "User",
+            "date": "Date (UTC)", "pattern": "Pattern", "key": "Key", "label": "Label",
+            "type": "Type", "field": "Field", "value": "Value", "audit_section": "Audit events",
+            "draft_placeholder": "Paste or edit the pattern JSON definition.",
+            "validate_before_publish": "Validate the current definition before publishing.",
+        },
+        "es": {
+            "title": "SmartFile Studio", "subtitle": "Administración de patrones documentales — creación, ensayo, validación y publicación",
+            "drafts": "Borradores y pruebas", "published": "Patrones publicados", "history": "Historial y auditoría",
+            "organization": "Organización", "folders": "Carpetas de la organización", "draft_list": "Borradores",
+            "name": "Identificador del patrón", "json": "Patrón (JSON)", "preview": "Vista previa",
+            "test": "Prueba del patrón", "code": "Código documental", "run": "Ejecutar prueba",
+            "save": "Guardar borrador", "validate": "Validar", "publish_action": "Publicar patrón",
+            "new": "Nuevo borrador", "destination": "Destino", "unbound": "Haz clic izquierdo en una carpeta para vincularla",
+            "fields": "Información interpretada", "indices": "Índices aplicados", "success": "Prueba aprobada",
+            "invalid": "Prueba rechazada", "empty_code": "Introduce el código documental para ejecutar la prueba.",
+            "choose_draft": "Selecciona un borrador o crea uno nuevo.", "saved": "Borrador guardado (revisión {revision}).",
+            "validated": "Patrón válido. Destino: {folder} (ID: {folder_id}).",
+            "published_ok": "Patrón publicado como versión {version}.", "no_drafts": "No hay borradores en esta organización.",
+            "deactivate": "Desactivar seleccionado", "refresh": "Actualizar", "status": "Estado",
+            "version": "Versión", "hash": "SHA-256", "published_at": "Publicado (UTC)",
+            "updated_at": "Actualizado (UTC)", "test_hint": "La prueba no publica ni guarda documentos.",
+            "json_error": "JSON no válido: {error}", "audit_action": "Acción", "user": "Usuario",
+            "date": "Fecha (UTC)", "pattern": "Patrón", "key": "Clave", "label": "Etiqueta",
+            "type": "Tipo", "field": "Campo", "value": "Valor", "audit_section": "Eventos de auditoría",
+            "draft_placeholder": "Pega o edita la definición JSON del patrón.",
+            "validate_before_publish": "Valida la definición actual antes de publicar.",
+        },
+    }
+
+    def __init__(self, pattern_service, document_service, organizations, parent=None):
+        super().__init__(parent)
+        self.pattern_service = pattern_service
+        self.document_service = document_service
+        self.organizations = organizations
+        self.context = pattern_service.context
+        self.organization_id = None
+        self.draft_id = None
+        self.draft_revision = None
+        self._validated_signature = None
+        self.folder_names = {}
+        self._language = self._load_language()
+        self.setWindowTitle(self._t("title"))
+        self.setObjectName("documentStudio")
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry() if screen else None
+        width = min(1360, available.width() - 32) if available else 1200
+        height = min(760, available.height() - 32) if available else 700
+        self.setMinimumSize(min(800, max(640, width)), min(500, max(420, height)))
+        self.resize(max(self.minimumWidth(), width), max(self.minimumHeight(), height))
+        self._build_ui()
+        self._load_organizations()
+
+    def _load_language(self):
+        user = getattr(self.context, "current_user", None)
+        if user is None:
+            return "pt_BR"
+        row = self.pattern_service.database.fetch_one(
+            "SELECT language FROM user_preferences WHERE user_id=?", (user.id,))
+        language = row["language"] if row else "pt_BR"
+        return language if language in self.TEXT else "pt_BR"
+
+    def _t(self, key, **values):
+        return self.TEXT[self._language][key].format(**values)
+
+    def _build_ui(self):
+        root = QVBoxLayout(self)
+        header = QFrame(); header.setObjectName("studioHeader")
+        header_layout = QHBoxLayout(header)
+        self._header_layout = header_layout
+        brand = QLabel("▱  " + self._t("title")); brand.setObjectName("studioTitle")
+        header_layout.addWidget(brand)
+        description = QLabel(self._t("subtitle")); description.setObjectName("studioSubtitle")
+        header_layout.addWidget(description, 1)
+        close = QPushButton("×"); close.setAccessibleName("Close SmartFile Studio")
+        close.setObjectName("studioCloseButton")
+        close.clicked.connect(self.accept); header_layout.addWidget(close)
+        root.addWidget(header)
+
+        self.tabs = QTabWidget(); self.tabs.setObjectName("studioSections")
+        self.tabs.setTabPosition(QTabWidget.TabPosition.West)
+        self.tabs.tabBar().setObjectName("studioNavigationTabs")
+        root.addWidget(self.tabs, 1)
+        self.draft_tab = QWidget(); self._build_draft_tab()
+        self.tabs.addTab(self.draft_tab, self._t("drafts"))
+        self.published_tab = QWidget(); self._build_published_tab()
+        self.tabs.addTab(self.published_tab, self._t("published"))
+        self.history_tab = QWidget(); self._build_history_tab()
+        self.tabs.addTab(self.history_tab, self._t("history"))
+        # Keep the existing draft actions in the global toolbar for quick access.
+        close_index = self._header_layout.indexOf(close)
+        for button in (self.save_button, self.validate_button, self.publish_button):
+            self._header_layout.insertWidget(close_index, button)
+            close_index += 1
+
+    def _build_draft_tab(self):
+        root = QVBoxLayout(self.draft_tab)
+        root.setContentsMargins(8, 8, 8, 8)
+        root.setSpacing(6)
+        columns = QSplitter(Qt.Orientation.Horizontal)
+        columns.setObjectName("studioWorkbench")
+        columns.setChildrenCollapsible(True)
+        columns.setHandleWidth(6)
+        root.addWidget(columns, 1)
+        left = QFrame(); left.setObjectName("studioExplorer"); left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(8, 8, 8, 8)
+        explorer_heading = QLabel("EXPLORADOR  ·  SMARTFILE"); explorer_heading.setObjectName("studioExplorerHeading")
+        left_layout.addWidget(explorer_heading)
+        self.organization = QComboBox(); self.organization.setObjectName("studioOrganization")
+        left_layout.addWidget(QLabel(self._t("organization"))); left_layout.addWidget(self.organization)
+        self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
+        left_layout.addWidget(self.tree, 1)
+        self.new_draft_button = QPushButton(self._t("new")); self.new_draft_button.setObjectName("studioNewDraft")
+        left_layout.addWidget(self.new_draft_button)
+        columns.addWidget(left)
+
+        center = QFrame(); center.setObjectName("studioEditorPane"); center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(0, 0, 0, 0); center_layout.setSpacing(0)
+        self.editor_file_tab = QLabel("◇  untitled.json"); self.editor_file_tab.setObjectName("studioEditorFileTab")
+        center_layout.addWidget(self.editor_file_tab)
+        self.pattern_key = QLineEdit(); self.pattern_key.setPlaceholderText(self._t("name"))
+        self.pattern_key.setObjectName("studioPatternKey")
+        center_layout.addWidget(QLabel(self._t("name"))); center_layout.addWidget(self.pattern_key)
+        self.editor_tabs = QTabWidget()
+        self.editor_tabs.tabBar().setObjectName("studioEditorTabs")
+        self.definition = QTextEdit(); self.definition.setObjectName("studioJsonEditor")
+        self.json_highlighter = _JsonHighlighter(self.definition.document())
+        self.definition.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.definition.setPlaceholderText(self._t("draft_placeholder"))
+        self.editor_tabs.addTab(self.definition, self._t("json"))
+        preview_page = QWidget(); preview_layout = QVBoxLayout(preview_page)
+        self.definition_preview = QTableWidget(0, 3)
+        self.definition_preview.setHorizontalHeaderLabels([self._t("key"), self._t("label"), self._t("type")])
+        self.definition_preview.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.definition_preview.horizontalHeader().setStretchLastSection(True)
+        preview_layout.addWidget(self.definition_preview)
+        self.destination_label = QLabel(self._t("unbound")); self.destination_label.setWordWrap(True)
+        preview_layout.addWidget(self.destination_label)
+        self.editor_tabs.addTab(preview_page, self._t("preview"))
+        center_layout.addWidget(self.editor_tabs, 1)
+        self.editor_status = QLabel("JSON  ·  UTF-8  ·  SmartFile Studio")
+        self.editor_status.setObjectName("studioEditorStatus")
+        center_layout.addWidget(self.editor_status)
+        columns.addWidget(center)
+
+        right = QWidget(); right.setObjectName("studioTestPanel"); right_layout = QVBoxLayout(right)
+        title = QLabel(self._t("test")); title.setObjectName("studioPanelTitle"); right_layout.addWidget(title)
+        right_layout.addWidget(QLabel(self._t("code")))
+        code_row = QHBoxLayout(); self.code = QLineEdit(); self.code.setObjectName("studioTestCode")
+        code_row.addWidget(self.code, 1)
+        self.run_test_button = QPushButton(self._t("run")); self.run_test_button.setObjectName("studioRunTest")
+        IconProvider.apply(self.run_test_button, "scanner")
+        code_row.addWidget(self.run_test_button); right_layout.addLayout(code_row)
+        self.test_hint = QLabel(self._t("test_hint")); self.test_hint.setWordWrap(True); right_layout.addWidget(self.test_hint)
+        self.test_result = QLabel(self._t("choose_draft")); self.test_result.setWordWrap(True)
+        self.test_result.setObjectName("studioTestResult"); right_layout.addWidget(self.test_result)
+        self.result_fields = QTableWidget(0, 2); self.result_fields.setHorizontalHeaderLabels([self._t("field"), self._t("value")])
+        self.result_fields.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.result_fields.horizontalHeader().setStretchLastSection(True); right_layout.addWidget(self.result_fields, 1)
+        self.result_destination = QLabel(); self.result_destination.setWordWrap(True); right_layout.addWidget(self.result_destination)
+        self.result_indices = QLabel(); self.result_indices.setWordWrap(True); right_layout.addWidget(self.result_indices)
+        columns.addWidget(right)
+        columns.setStretchFactor(0, 2)
+        columns.setStretchFactor(1, 5)
+        columns.setStretchFactor(2, 4)
+        columns.setSizes([280, 560, 480])
+
+        bottom = QHBoxLayout(); self.status = QLabel(""); self.status.setWordWrap(True); bottom.addWidget(self.status, 1)
+        self.save_button = QPushButton(self._t("save")); IconProvider.apply(self.save_button, "save")
+        self.save_button.setObjectName("studioSaveButton")
+        self.validate_button = QPushButton(self._t("validate")); IconProvider.apply(self.validate_button, "certificate")
+        self.validate_button.setObjectName("studioValidateButton")
+        self.publish_button = QPushButton(self._t("publish_action")); IconProvider.apply(self.publish_button, "cloud_sync")
+        self.publish_button.setObjectName("studioPublishButton")
+        self.publish_button.setEnabled(False)
+        bottom.addWidget(self.save_button); bottom.addWidget(self.validate_button); bottom.addWidget(self.publish_button)
+        root.addLayout(bottom)
+        self.organization.currentIndexChanged.connect(self._organization_changed)
+        self.tree.left_item_clicked.connect(self._tree_item_clicked)
+        self.new_draft_button.clicked.connect(self._new_draft)
+        self.definition.textChanged.connect(self._refresh_preview)
+        self.definition.textChanged.connect(self._invalidate_validation)
+        self.pattern_key.textChanged.connect(self._invalidate_validation)
+        self.save_button.clicked.connect(self._save_draft)
+        self.validate_button.clicked.connect(self._validate)
+        self.publish_button.clicked.connect(self._publish)
+        self.run_test_button.clicked.connect(self._run_test)
+
+    def _build_published_tab(self):
+        layout = QVBoxLayout(self.published_tab)
+        toolbar = QHBoxLayout(); self.refresh_published_button = QPushButton(self._t("refresh"))
+        self.deactivate_button = QPushButton(self._t("deactivate"))
+        toolbar.addWidget(self.refresh_published_button); toolbar.addWidget(self.deactivate_button); toolbar.addStretch()
+        layout.addLayout(toolbar)
+        self.published_table = QTableWidget(0, 5)
+        self.published_table.setHorizontalHeaderLabels([self._t("pattern"), self._t("version"), self._t("status"), self._t("hash"), self._t("published_at")])
+        self.published_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.published_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.published_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.published_table)
+        self.published_status = QLabel(""); layout.addWidget(self.published_status)
+        self.refresh_published_button.clicked.connect(self._refresh_published)
+        self.deactivate_button.clicked.connect(self._deactivate_selected)
+
+    def _build_history_tab(self):
+        layout = QVBoxLayout(self.history_tab)
+        versions_title = QLabel(self._t("history")); versions_title.setObjectName("studioPanelTitle")
+        layout.addWidget(versions_title)
+        self.history_table = QTableWidget(0, 5)
+        self.history_table.setHorizontalHeaderLabels([self._t("pattern"), self._t("version"), self._t("status"), self._t("hash"), self._t("published_at")])
+        self.history_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.history_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.history_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.history_table)
+        audit_title = QLabel(self._t("audit_section")); audit_title.setObjectName("studioPanelTitle")
+        layout.addWidget(audit_title)
+        self.audit_table = QTableWidget(0, 4)
+        self.audit_table.setHorizontalHeaderLabels([self._t("date"), self._t("audit_action"), self._t("user"), self._t("pattern")])
+        self.audit_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.audit_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.audit_table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.audit_table)
+        self.history_status = QLabel(""); layout.addWidget(self.history_status)
+
+    def _load_organizations(self):
+        self.organization.blockSignals(True)
+        self.organization.clear()
+        for item in self.organizations:
+            self.organization.addItem(item.name, item.id)
+        self.organization.blockSignals(False)
+        self.organization.setCurrentIndex(0)
+        self._organization_changed(0)
+
+    def _organization_changed(self, _index):
+        organization_id = self.organization.currentData()
+        if organization_id is None:
+            return
+        self.organization_id = organization_id
+        self._invalidate_validation()
+        self.draft_id = self.draft_revision = None
+        self.editor_file_tab.setText("◇  untitled.json")
+        self._populate_tree()
+        self._refresh_published()
+        self._refresh_history()
+        self._new_draft()
+
+    def _populate_tree(self):
+        self.tree.clear(); self.folder_names.clear()
+        org_item = QTreeWidgetItem([self.organization.currentText()]); org_item.setExpanded(True)
+        self.tree.addTopLevelItem(org_item)
+        folders_root = QTreeWidgetItem([self._t("folders")]); folders_root.setIcon(0, IconProvider.icon("folder")); folders_root.setExpanded(True)
+        org_item.addChild(folders_root)
+        folders = self.document_service.folder_service.list_folders(self.organization_id)
+        by_parent = {}
+        for folder in folders:
+            by_parent.setdefault(folder.parent_id, []).append(folder)
+            self.folder_names[folder.id] = folder.name
+        def add_children(parent_item, parent_id, ancestors=()):
+            if parent_id in ancestors:
+                return
+            for folder in sorted(by_parent.get(parent_id, []), key=lambda item: item.name.casefold()):
+                node = QTreeWidgetItem([folder.name]); node.setIcon(0, IconProvider.icon("folder"))
+                node.setData(0, self.FOLDER_ROLE, folder.id); parent_item.addChild(node)
+                add_children(node, folder.id, ancestors + (parent_id,))
+        add_children(folders_root, None)
+        drafts_root = QTreeWidgetItem([self._t("draft_list")]); drafts_root.setIcon(0, IconProvider.icon("edit")); drafts_root.setExpanded(True)
+        org_item.addChild(drafts_root)
+        drafts = self.pattern_service.list_drafts(self.organization_id)
+        for draft in drafts:
+            node = QTreeWidgetItem([f"{draft['name']}  ·  r{draft['revision']}"])
+            node.setData(0, self.DRAFT_ROLE, draft["id"]); drafts_root.addChild(node)
+        self.tree.expandAll()
+
+    def _tree_item_clicked(self, item, _column):
+        folder_id = item.data(0, self.FOLDER_ROLE)
+        draft_id = item.data(0, self.DRAFT_ROLE)
+        if folder_id is not None:
+            self._bind_folder(int(folder_id))
+        elif draft_id is not None:
+            self._load_draft(int(draft_id))
+
+    def _bind_folder(self, folder_id):
+        try:
+            definition = self._definition_from_editor(allow_invalid=True)
+            definition["folder_id"] = folder_id
+            self.definition.setPlainText(json.dumps(definition, ensure_ascii=False, indent=2))
+            self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
+            self.status.setText(self.destination_label.text())
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
+    def _new_draft(self):
+        self.draft_id = self.draft_revision = None
+        self._invalidate_validation()
+        self.pattern_key.clear()
+        self.definition.setPlainText('{\n  "folder_id": null,\n  "fields": [],\n  "indices": []\n}')
+        self.code.clear(); self.result_fields.setRowCount(0)
+        self.destination_label.setText(self._t("unbound")); self.test_result.setText(self._t("choose_draft"))
+        self.result_destination.clear(); self.result_indices.clear(); self.status.clear()
+
+    def _load_draft(self, draft_id):
+        try:
+            draft = self.pattern_service.get_draft(self.organization_id, draft_id)
+            self.draft_id, self.draft_revision = draft["id"], draft["revision"]
+            self.pattern_key.setText(draft["name"])
+            self.editor_file_tab.setText(f"◇  {draft['name']}.json")
+            self.definition.setPlainText(json.dumps(draft["definition"], ensure_ascii=False, indent=2))
+            folder_id = draft["definition"].get("folder_id")
+            if folder_id in self.folder_names:
+                self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
+            else:
+                self.destination_label.setText(self._t("unbound"))
+            self.status.clear()
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
+    def _definition_from_editor(self, allow_invalid=False):
+        try:
+            value = json.loads(self.definition.toPlainText())
+        except json.JSONDecodeError as exc:
+            if allow_invalid:
+                raise ValueError(self._t("json_error", error=exc.msg)) from exc
+            raise ValueError(self._t("json_error", error=exc.msg)) from exc
+        if not isinstance(value, dict):
+            raise ValueError(self._t("json_error", error="root must be an object"))
+        return value
+
+    def _refresh_preview(self):
+        try:
+            definition = self._definition_from_editor()
+            fields = definition.get("fields", [])
+            self.definition_preview.setRowCount(len(fields))
+            for row, field in enumerate(fields):
+                for column, value in enumerate((field.get("key", ""), field.get("label", ""), field.get("type", ""))):
+                    self.definition_preview.setItem(row, column, QTableWidgetItem(str(value)))
+            folder_id = definition.get("folder_id")
+            if folder_id in self.folder_names:
+                self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
+        except (ValueError, TypeError, AttributeError):
+            self.definition_preview.setRowCount(0)
+
+    def _save_draft(self):
+        try:
+            definition = self._definition_from_editor()
+            result = self.pattern_service.save_draft(
+                self.organization_id, self.pattern_key.text().strip(), definition,
+                {"folder_id": definition.get("folder_id")}, draft_id=self.draft_id,
+                expected_revision=self.draft_revision)
+            self.draft_id, self.draft_revision = result["id"], result["revision"]
+            self._populate_tree(); self._set_status(self._t("saved", revision=result["revision"]))
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
+    def _validate(self):
+        self._invalidate_validation()
+        try:
+            definition = self._definition_from_editor()
+            result = self.pattern_service.validate_draft(self.organization_id, self.pattern_key.text().strip(), definition)
+            self._validated_signature = self._current_signature(definition)
+            self.publish_button.setEnabled(True)
+            self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
+    def _run_test(self):
+        try:
+            result = self.pattern_service.preview_draft(
+                self.organization_id, self.pattern_key.text().strip(),
+                self._definition_from_editor(), self.code.text().strip())
+            self.test_result.setText(self._t("success")); self.test_result.setProperty("validationState", "valid")
+            self.result_fields.setRowCount(len(result["fields"]))
+            for row, field in enumerate(result["fields"]):
+                self.result_fields.setItem(row, 0, QTableWidgetItem(field["label"]))
+                self.result_fields.setItem(row, 1, QTableWidgetItem(str(field["value"])))
+            self.result_destination.setText(f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})")
+            own = [key for key, origin in result["index_origins"].items() if origin == "DOCUMENT_CODE"]
+            inherited = [key for key, origin in result["index_origins"].items() if origin == "INHERITED"]
+            self.result_indices.setText(f"{self._t('indices')}: {', '.join(own + inherited) or '—'}")
+        except Exception as exc:
+            self.test_result.setText(f"{self._t('invalid')}: {exc}"); self.test_result.setProperty("validationState", "invalid")
+            self.result_fields.setRowCount(0); self.result_destination.clear(); self.result_indices.clear()
+        self.test_result.style().unpolish(self.test_result); self.test_result.style().polish(self.test_result)
+
+    def _publish(self):
+        try:
+            definition = self._definition_from_editor()
+            if self._validated_signature != self._current_signature(definition):
+                raise ValueError(self._t("validate_before_publish"))
+            result = self.pattern_service.publish(self.organization_id, self.pattern_key.text().strip(), definition)
+            self._invalidate_validation()
+            self._set_status(self._t("published_ok", version=result["version"]))
+            self._refresh_published(); self._refresh_history()
+            self.tabs.setCurrentWidget(self.published_tab)
+        except Exception as exc:
+            self._invalidate_validation()
+            self._set_status(str(exc), error=True)
+
+    def _refresh_published(self):
+        if self.organization_id is None:
+            return
+        try:
+            records = self.pattern_service.history(self.organization_id)
+            active = [item for item in records if item["status"] == "ACTIVE"]
+            self._fill_pattern_table(self.published_table, active)
+            self.published_status.setText("")
+        except Exception as exc:
+            self.published_status.setText(str(exc))
+
+    def _refresh_history(self):
+        if self.organization_id is None:
+            return
+        try:
+            self._fill_pattern_table(self.history_table, self.pattern_service.history(self.organization_id))
+            events = self.pattern_service.audit.list_for_organization(self.organization_id, limit=500)
+            events = [event for event in events if event.action in {
+                "DOCUMENT_PATTERN_PUBLISHED", "DOCUMENT_PATTERN_DEACTIVATED",
+                "DOCUMENT_PATTERN_DRAFT_SAVED"}]
+            self.audit_table.setRowCount(len(events))
+            for row, event in enumerate(events):
+                values = (event.created_at, event.action, event.actor_name or event.actor_username or "—",
+                          f"{event.target_type or '—'} #{event.target_id or '—'}")
+                for column, value in enumerate(values):
+                    self.audit_table.setItem(row, column, QTableWidgetItem(str(value)))
+            self.history_status.setText("")
+        except Exception as exc:
+            self.history_status.setText(str(exc))
+
+    @staticmethod
+    def _fill_pattern_table(table, records):
+        table.setRowCount(len(records))
+        for row, item in enumerate(records):
+            values = (item["pattern_key"], str(item["version"]), item["status"],
+                      item["definition_sha256"], item["published_at"])
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if column == 0:
+                    cell.setData(Qt.ItemDataRole.UserRole, item["id"])
+                    cell.setData(Qt.ItemDataRole.UserRole + 1, item["pattern_key"])
+                table.setItem(row, column, cell)
+
+    def _deactivate_selected(self):
+        row = self.published_table.currentRow()
+        if row < 0:
+            self.published_status.setText(self._t("choose_draft")); return
+        pattern_id = self.published_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        try:
+            self.pattern_service.deactivate(self.organization_id, pattern_id)
+            self._refresh_published(); self._refresh_history()
+        except Exception as exc:
+            self.published_status.setText(str(exc))
+
+    def _set_status(self, message, error=False):
+        self.status.setText(message)
+        self.status.setProperty("validationState", "invalid" if error else "valid")
+        self.status.style().unpolish(self.status); self.status.style().polish(self.status)
+
+    def _current_signature(self, definition):
+        canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return self.organization_id, self.pattern_key.text().strip(), canonical
+
+    def _invalidate_validation(self, *_):
+        self._validated_signature = None
+        if hasattr(self, "publish_button"):
+            self.publish_button.setEnabled(False)
+
+
+class _StudioTree(QTreeWidget):
+    left_item_clicked = pyqtSignal(object, int)
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            item = self.itemAt(event.position().toPoint())
+            if item is not None:
+                self.left_item_clicked.emit(item, self.indexAt(event.position().toPoint()).column())
+
+
+class _JsonHighlighter(QSyntaxHighlighter):
+    """Add readable JSON token colors without changing the editable document."""
+
+    def __init__(self, document):
+        super().__init__(document)
+        self.theme_manager = IconProvider.manager().theme_manager
+        if self.theme_manager is not None:
+            self.theme_manager.changed.connect(self._theme_changed)
+        self._refresh_rules()
+
+    def _theme_changed(self, *_):
+        self._refresh_rules()
+        self.rehighlight()
+
+    def _refresh_rules(self):
+        theme = self.theme_manager.effective_theme() if self.theme_manager else "light"
+        colors = ({"number": "#8de08a", "literal": "#c3a6ff", "string": "#f2a75a", "key": "#68d8f3"}
+                  if theme == "dark" else
+                  {"number": "#15803d", "literal": "#7c3aed", "string": "#c2410c", "key": "#0875c9"})
+        self.rules = []
+        self._add_rule(r'(?<![\w.])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?', colors["number"])
+        self._add_rule(r'\b(?:true|false|null)\b', colors["literal"], bold=True)
+        self._add_rule(r'"(?:\\.|[^"\\])*"', colors["string"])
+        self._add_rule(r'"(?:\\.|[^"\\])*"(?=\s*:)', colors["key"], bold=True)
+
+    def _add_rule(self, pattern, color, *, bold=False):
+        style = QTextCharFormat()
+        style.setForeground(QColor(color))
+        if bold:
+            style.setFontWeight(700)
+        self.rules.append((QRegularExpression(pattern), style))
+
+    def highlightBlock(self, text):
+        matches = []
+        for pattern, style in self.rules:
+            iterator = pattern.globalMatch(text)
+            while iterator.hasNext():
+                match = iterator.next()
+                matches.append((match.capturedStart(), match.capturedLength(), style))
+        # Later key/string rules cover digits embedded in quoted values.
+        for start, length, style in matches:
+            self.setFormat(start, length, style)

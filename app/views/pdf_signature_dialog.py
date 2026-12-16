@@ -3,6 +3,7 @@ from pathlib import Path
 from PyQt6.QtWidgets import (
     QMessageBox, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
     QComboBox, QFormLayout, QHBoxLayout, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QScrollArea, QWidget,
+    QBoxLayout,
 )
 from PyQt6.QtGui import QPixmap
 
@@ -19,8 +20,9 @@ class PDFSignatureDialog(QDialog):
         self.input_path = input_path
         self.page_count = page_count
         self.setWindowTitle("Assinar digitalmente — certificado A1")
-        self.resize(980, 680)
-        outer = QHBoxLayout(self)
+        self.resize(1120, 760)
+        self.setMinimumSize(720, 480)
+        outer = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
         self.placement = PDFSignaturePlacementWidget(
             preview or QPixmap(), page_size[0], page_size[1]
         )
@@ -28,6 +30,7 @@ class PDFSignatureDialog(QDialog):
         form_widget = QWidget()
         form_container = QVBoxLayout(form_widget)
         form_scroll = QScrollArea(); form_scroll.setWidgetResizable(True); form_scroll.setWidget(form_widget)
+        form_scroll.setMinimumSize(280, 220)
         outer.addWidget(form_scroll, 1)
         form = QFormLayout()
         self.certificate_edit = QLineEdit()
@@ -87,6 +90,18 @@ class PDFSignatureDialog(QDialog):
         self._sync_qr_anchor()
         from app.views.widgets.qr_placement_overlay import QrPlacementOverlay
         self.qr_overlay = QrPlacementOverlay(self.placement, self.qr_options)
+        self._form_scroll = form_scroll
+
+    def resizeEvent(self, event):
+        # Give the PDF preview its own row on compact windows; keep form fields
+        # scrollable so every action remains reachable without shrinking labels.
+        direction = (
+            QBoxLayout.Direction.TopToBottom
+            if event.size().width() < 920
+            else QBoxLayout.Direction.LeftToRight
+        )
+        self.layout().setDirection(direction)
+        super().resizeEvent(event)
 
     def build_request(self) -> SignatureRequest:
         x1, y1, x2, y2 = (spin.value() for spin in self.coordinates)

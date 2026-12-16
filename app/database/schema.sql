@@ -74,11 +74,6 @@ CREATE TABLE IF NOT EXISTS users (
     ,must_change_password INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE IF NOT EXISTS user_preferences (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    language TEXT NOT NULL DEFAULT 'pt_BR' CHECK (language IN ('pt_BR', 'en', 'es'))
-);
-
 CREATE TABLE IF NOT EXISTS sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -116,20 +111,6 @@ CREATE TABLE IF NOT EXISTS organization_members (
     FOREIGN KEY (organization_id) REFERENCES organizations(id),
     FOREIGN KEY (user_id) REFERENCES users(id),
     UNIQUE (organization_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS departments (
-    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
-    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
-    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
-    FOREIGN KEY(organization_id, manager_user_id) REFERENCES organization_members(organization_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS department_members (
-    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
-    PRIMARY KEY(organization_id, user_id),
-    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
-    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (
@@ -859,4 +840,74 @@ CREATE TABLE IF NOT EXISTS document_sync_event_jobs (
     event_id INTEGER NOT NULL, job_id INTEGER NOT NULL UNIQUE,
     PRIMARY KEY(event_id,job_id), FOREIGN KEY(event_id) REFERENCES document_sync_events(id),
     FOREIGN KEY(job_id) REFERENCES sync_jobs(id)
+);
+
+CREATE TABLE IF NOT EXISTS document_patterns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, organization_id INTEGER NOT NULL,
+    pattern_key TEXT NOT NULL, version INTEGER NOT NULL, definition_json TEXT NOT NULL,
+    definition_sha256 TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('ACTIVE','INACTIVE')),
+    published_by INTEGER, published_at TEXT NOT NULL,
+    UNIQUE(organization_id,pattern_key,version)
+);
+CREATE INDEX IF NOT EXISTS idx_document_patterns_active
+    ON document_patterns(organization_id,status,pattern_key);
+CREATE TABLE IF NOT EXISTS document_classifications (
+    document_id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL,
+    original_code TEXT NOT NULL, pattern_id INTEGER NOT NULL, pattern_version INTEGER NOT NULL,
+    indices_json TEXT NOT NULL, metadata_json TEXT NOT NULL, index_origins_json TEXT NOT NULL,
+    destination_folder_id INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL,
+    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT,
+    FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_document_classifications_org
+    ON document_classifications(organization_id,created_at);
+CREATE TRIGGER IF NOT EXISTS document_pattern_definition_immutable
+    BEFORE UPDATE ON document_patterns
+    WHEN NEW.organization_id IS NOT OLD.organization_id OR NEW.pattern_key IS NOT OLD.pattern_key
+      OR NEW.version IS NOT OLD.version OR NEW.definition_json IS NOT OLD.definition_json
+      OR NEW.definition_sha256 IS NOT OLD.definition_sha256 OR NEW.published_by IS NOT OLD.published_by
+      OR NEW.published_at IS NOT OLD.published_at
+    BEGIN SELECT RAISE(ABORT,'Published pattern definitions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS document_pattern_no_delete
+    BEFORE DELETE ON document_patterns
+    BEGIN SELECT RAISE(ABORT,'Published pattern history cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS document_classification_no_update
+    BEFORE UPDATE ON document_classifications
+    BEGIN SELECT RAISE(ABORT,'Document classification snapshots are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS document_classification_no_delete
+    BEFORE DELETE ON document_classifications
+    BEGIN SELECT RAISE(ABORT,'Document classification snapshots cannot be deleted'); END;
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    language TEXT NOT NULL DEFAULT 'pt_BR'
+        CHECK (language IN ('pt_BR', 'en', 'es')),
+    theme TEXT NOT NULL DEFAULT 'system'
+        CHECK (theme IN ('system', 'light', 'dark')),
+    accent_color TEXT NOT NULL DEFAULT 'blue'
+        CHECK (accent_color IN ('blue', 'green', 'violet'))
+);
+CREATE TABLE IF NOT EXISTS departments (
+    id INTEGER PRIMARY KEY, organization_id INTEGER NOT NULL REFERENCES organizations(id),
+    name TEXT NOT NULL COLLATE NOCASE, manager_user_id INTEGER,
+    UNIQUE(organization_id, name), UNIQUE(id, organization_id),
+    FOREIGN KEY(organization_id, manager_user_id)
+        REFERENCES organization_members(organization_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS department_members (
+    organization_id INTEGER NOT NULL, department_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    PRIMARY KEY(organization_id, user_id),
+    FOREIGN KEY(department_id, organization_id) REFERENCES departments(id, organization_id),
+    FOREIGN KEY(organization_id, user_id) REFERENCES organization_members(organization_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS studio_drafts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    organization_id INTEGER NOT NULL REFERENCES organizations(id),
+    name TEXT NOT NULL COLLATE NOCASE,
+    pattern_json TEXT NOT NULL,
+    bindings_json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
+    updated_at TEXT NOT NULL,
+    updated_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE (organization_id, name)
 );

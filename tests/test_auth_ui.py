@@ -4,7 +4,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QLineEdit, QPushButton
+from PyQt6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 
 from app.controllers.app_controller import AppController
 from app.controllers.auth_controller import AuthController
@@ -37,6 +37,9 @@ def _request():
 
 def test_login_and_setup_password_fields_are_protected():
     _app(); login = LoginView(); setup = FirstUserSetupView()
+    assert login.findChild(QPushButton, "authPrimary") is not None
+    assert login.findChild(QLineEdit) is not None
+    assert login.findChild(QWidget, "corporateIdentityHeader") is None
     assert login.password_edit.echoMode() == QLineEdit.EchoMode.Password
     assert setup.password.echoMode() == QLineEdit.EchoMode.Password
     assert setup.confirmation.echoMode() == QLineEdit.EchoMode.Password

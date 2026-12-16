@@ -14,14 +14,13 @@ from app.views.login_view import LoginView
 from app.views.main_view import MainView
 from app.views.password_recovery_dialog import PasswordRecoveryDialog
 from app.views.recovery_codes_dialog import RecoveryCodesDialog
-from app.i18n.translator import language_manager
-from app.themes.catalog import apply_theme
-from app.services.user_preferences_service import UserPreferencesService
+from app.ui.theme_manager import ThemeManager
 
 
 class AuthController:
     def __init__(self,app:QApplication,database:Database,allow_local_registration:bool=True):
         self.app=app; self.database=database; self.session_context=SessionContext(); self.service=AuthService(database,self.session_context)
+        self.theme_manager = ThemeManager(app, database)
         self.allow_local_registration=allow_local_registration
         self.auth_view=None; self.main_view=None; self.app_controller=None; self.account_controller=None
 
@@ -31,9 +30,6 @@ class AuthController:
 
     def _show_login(self):
         view=LoginView(self.allow_local_registration); view.login_requested.connect(self._login)
-        from app.services.organization_identity_service import OrganizationIdentityService
-        identity=OrganizationIdentityService(self.database).get(self.service.organizations.active_id)
-        view.corporate_header.apply_identity(identity)
         view.recovery_requested.connect(self._recover_password)
         if self.allow_local_registration:
             view.create_account_requested.connect(self._show_registration)
@@ -137,10 +133,9 @@ class AuthController:
 
     def _open_application(self):
         if not self.session_context.is_authenticated(): raise RuntimeError("MainView exige sessão autenticada.")
-        preferences = UserPreferencesService(self.database, self.session_context)
-        language_manager().set_language(preferences.language())
-        apply_theme(self.app, preferences.theme())
+        self.theme_manager.load_for_user(self.session_context.current_user.id)
         self.auth_view.hide(); self.main_view=MainView(); self.app_controller=AppController(self.main_view,self.session_context,self.database); self.app_controller.start()
+        self.app_controller.theme_manager = self.theme_manager
         self.account_controller=AccountController(self.main_view,self.service,self.app_controller,self.logout); self.main_view.show()
         user = self.session_context.current_user
         organization = self.session_context.active_organization
@@ -164,8 +159,6 @@ class AuthController:
         if self.app_controller:
             self.app_controller.shutdown()
         self.service.logout()
-        language_manager().set_language("pt_BR")
-        apply_theme(self.app, "smartfile")
         if self.main_view: self.main_view.close(); self.main_view=None
         self.app_controller=None; self.account_controller=None
         if self.service.has_users(): self._show_login()

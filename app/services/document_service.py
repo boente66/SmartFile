@@ -201,6 +201,7 @@ class DocumentService:
         sync_cloud: bool = True,
         cancelled=None,
         public_uuid=None,
+        classification: dict | None = None,
     ) -> DocumentModel:
         organization_id = organization_id or self.active_organization_id
         self._require("document.import", organization_id)
@@ -270,6 +271,22 @@ class DocumentService:
                     notes=notes or None,
                 )
                 created = self.document_repository.create(entity)
+                if classification is not None:
+                    self.database.connect().execute('''INSERT INTO document_classifications
+                        (document_id,organization_id,original_code,pattern_id,pattern_version,
+                         indices_json,metadata_json,index_origins_json,destination_folder_id,
+                         created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                        (created.id, organization_id, classification["original_code"],
+                         classification["pattern_id"], classification["pattern_version"],
+                         classification["indices_json"], classification["metadata_json"],
+                         classification["index_origins_json"], folder_id,
+                         self.audit.current_actor().user_id if self.audit.current_actor() else None,
+                         now))
+                    self.audit.record("DOCUMENT_CLASSIFIED", organization_id=organization_id,
+                        user_id=self.audit.current_actor().user_id if self.audit.current_actor() else None,
+                        target_type="document", target_id=created.id,
+                        details={"pattern_id": classification["pattern_id"],
+                                 "pattern_version": classification["pattern_version"]})
                 action = "SCAN" if source_type == "SCANNER" else "IMPORT"
                 self._record_history(created.id, action, f"Documento adicionado: {document_name}", sha256_after=checksum)
                 self.storage_quota_service.commit_reservation(operation_id)

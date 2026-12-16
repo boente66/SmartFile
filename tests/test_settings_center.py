@@ -35,6 +35,22 @@ def test_settings_visibility_and_actions():
     assert not {'Organização', 'Colaboradores', 'Permissões', 'Auditoria e histórico'} & set(labels(personal))
 
 
+def test_appearance_page_has_clickable_theme_previews():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+
+    app = QApplication.instance() or QApplication([])
+    view = SettingsCenter(context('INDIVIDUAL', {'*'}),
+                          OrganizationFeatureCatalog().for_profile('PERSONAL'), {})
+    view.show(); app.processEvents()
+    assert set(view.theme_preview_cards) == {'system', 'light', 'dark'}
+    card = view.theme_preview_cards['dark']
+    QTest.mouseClick(card, Qt.MouseButton.LeftButton)
+    assert view.theme_combo.currentData() == 'dark'
+    assert card.property('selectedTheme') is True
+    view.close(); app.processEvents()
+
+
 @pytest.mark.parametrize('size', [(1024, 768), (1366, 768), (1920, 1080)])
 def test_settings_navigation_at_screen_sizes(size):
     app = QApplication.instance() or QApplication([])
@@ -92,3 +108,27 @@ def test_account_respects_profile_and_session_permissions():
     assert view.findChild(QPushButton, 'settingsAccount_password') is not None
     assert view.findChild(QPushButton, 'settingsAccount_recovery') is not None
     view.close(); app.processEvents()
+
+
+def test_documental_settings_exposes_studio_only_to_organization_admins():
+    from PyQt6.QtWidgets import QPushButton
+
+    app = QApplication.instance() or QApplication([])
+    features = OrganizationFeatureCatalog().for_profile('BUSINESS')
+    admin = context('ORGANIZATION', {'*'})
+    admin.memberships = [SimpleNamespace(organization_id=1, status='ACTIVE', role='ADMIN')]
+    called = []
+    studio = SettingsCenter(admin, features, {'studio': lambda: called.append('open')})
+    studio.categories.setCurrentRow(labels(studio).index('Configuração documental'))
+    button = studio.findChild(QPushButton, 'settingsAction_studio')
+    assert button is not None
+    button.click()
+    assert called == ['open']
+    studio.close()
+
+    viewer_context = context('ORGANIZATION', {'document.view'})
+    viewer_context.memberships = [SimpleNamespace(organization_id=1, status='ACTIVE', role='VIEWER')]
+    viewer = SettingsCenter(viewer_context, features, {})
+    viewer.categories.setCurrentRow(labels(viewer).index('Configuração documental'))
+    assert viewer.findChild(QPushButton, 'settingsAction_studio') is None
+    viewer.close(); app.processEvents()

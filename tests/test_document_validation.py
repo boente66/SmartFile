@@ -284,6 +284,7 @@ def test_collision_retry_and_crash_promotion_never_false_active(service, tmp_pat
 
 
 def test_migration_22_to_23_idempotent_and_new_database(service):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     database = service.database
     database.execute_query("DROP TABLE validation_records")
     database.execute_query("PRAGMA user_version=22")

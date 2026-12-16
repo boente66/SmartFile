@@ -1,0 +1,126 @@
+[
+  {
+    "folder_id": "sp",
+    "parent_id": null,
+    "indexes": {
+      "unidade": 65
+    }
+  },
+  {
+    "folder_id": "sp-rh",
+    "parent_id": "sp",
+    "indexes": {
+      "setor": "RH"
+    }
+  },
+  {
+    "folder_id": "sp-rh-1",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 1
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "sp-rh-2",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 2
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "sp-rh-3",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 3
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "sp-rh-4",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 4
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "sp-rh-5",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 5
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "sp-rh-6",
+    "parent_id": "sp-rh",
+    "indexes": {
+      "tipo_documental": 6
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg",
+    "parent_id": null,
+    "indexes": {
+      "unidade": 70
+    }
+  },
+  {
+    "folder_id": "mg-rh",
+    "parent_id": "mg",
+    "indexes": {
+      "setor": "RH"
+    }
+  },
+  {
+    "folder_id": "mg-rh-1",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 1
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg-rh-2",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 2
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg-rh-3",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 3
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg-rh-4",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 4
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg-rh-5",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 5
+    },
+    "destination": true
+  },
+  {
+    "folder_id": "mg-rh-6",
+    "parent_id": "mg-rh",
+    "indexes": {
+      "tipo_documental": 6
+    },
+    "destination": true
+  }
+]

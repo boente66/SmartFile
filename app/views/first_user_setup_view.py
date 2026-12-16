@@ -116,7 +116,6 @@ class FirstUserSetupView(QWidget):
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stack = QStackedWidget()
         self.stack.setObjectName("registrationStack")
-        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.stack.setMaximumWidth(1320)
         self.stack.addWidget(self._personal_page())
         self.stack.addWidget(self._usage_page())

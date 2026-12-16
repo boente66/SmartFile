@@ -261,6 +261,7 @@ def test_shared_identity_uses_existing_instances_and_rejects_other_organization(
 
 
 def test_upgrade_from_actual_v23_retains_history_and_checks_foreign_keys(tmp_path):
+    from app.database.migrations import CURRENT_SCHEMA_VERSION
     path=tmp_path/'v23.db';connection=sqlite3.connect(path)
     connection.execute('PRAGMA journal_mode=WAL');connection.execute('PRAGMA synchronous=NORMAL')
     connection.executescript((Path(__file__).parent/'fixtures/schema_v23.sql').read_text())
