@@ -6,7 +6,7 @@ from pathlib import Path
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import (
-    QButtonGroup, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
+    QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
     QSizePolicy, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -20,13 +20,13 @@ from app.ui.icon_provider import IconProvider
 class RegistrationStepIndicator(QWidget):
     """Indicador leve e responsivo das quatro etapas do cadastro."""
 
-    CAPTIONS = ("Dados pessoais", "Organização", "Template", "Resumo")
+    CAPTIONS = ("Dados pessoais", "Tipo de utilização", "Configuração", "Resumo")
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current_step = 0
         self.completed = False
-        self.setMinimumHeight(92)
+        self.setMinimumHeight(82)
 
     def set_step(self, step: int, completed: bool = False) -> None:
         self.current_step = max(0, min(3, int(step)))
@@ -85,8 +85,8 @@ class FirstUserSetupView(QWidget):
         content = QWidget()
         content.setObjectName("registrationContent")
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(28, 18, 28, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(24, 10, 24, 8)
+        layout.setSpacing(5)
 
         top = QHBoxLayout()
         self.top_back_button = QPushButton("←  Voltar ao login")
@@ -94,6 +94,7 @@ class FirstUserSetupView(QWidget):
         self.top_back_button.clicked.connect(self.back_requested.emit)
         top.addWidget(self.top_back_button)
         top.addStretch()
+        self.top_back_button.hide()
         layout.addLayout(top)
 
         title = QLabel("Criar conta e organização")
@@ -110,17 +111,23 @@ class FirstUserSetupView(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setObjectName("registrationScroll")
         self.scroll.setWidgetResizable(True)
+        self.scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stack = QStackedWidget()
         self.stack.setObjectName("registrationStack")
+        self.stack.setMaximumWidth(1320)
         self.stack.addWidget(self._personal_page())
-        self.stack.addWidget(self._organization_page())
-        self.stack.addWidget(self._template_page())
+        self.stack.addWidget(self._usage_page())
+        config=QWidget(); config.setObjectName('registrationPage'); config_layout=QHBoxLayout(config)
+        config_layout.setContentsMargins(12,4,12,8); config_layout.setSpacing(20)
+        config_layout.addWidget(self._organization_page())
+        config_layout.addWidget(self._template_page())
+        self.stack.addWidget(config)
         self.stack.addWidget(self._summary_page())
+        self._usage_changed()
         # Mantém a navegação vertical disponível em telas compactas,
         # independentemente das métricas de fonte do Windows ou Linux.
-        self.stack.setMinimumHeight(440)
         self.scroll.setWidget(self.stack)
         layout.addWidget(self.scroll, 1)
 
@@ -165,14 +172,16 @@ class FirstUserSetupView(QWidget):
         page = QWidget()
         page.setObjectName("registrationPage")
         root = QHBoxLayout(page)
-        root.setContentsMargins(18, 6, 18, 12)
-        root.setSpacing(42)
+        root.setContentsMargins(12, 4, 12, 8)
+        root.setSpacing(24)
+        root.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         fields = QWidget()
         grid = QGridLayout(fields)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(28)
-        grid.setVerticalSpacing(10)
+        grid.setVerticalSpacing(5)
+        grid.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.display_name = self._field(grid, 0, 0, "Nome completo", "Digite seu nome completo", "user")
         self.username = self._field(grid, 0, 1, "Nome de usuário", "Escolha um nome de usuário", "user")
         self.username_status = QLabel("Use letras, números, ponto, hífen ou sublinhado")
@@ -201,10 +210,13 @@ class FirstUserSetupView(QWidget):
         self.password_requirements.setWordWrap(True)
         grid.addWidget(self.password_requirements, 11, 0, 1, 2)
         grid.setColumnStretch(0, 1); grid.setColumnStretch(1, 1)
-        root.addWidget(fields, 4)
+        fields.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
+        root.addWidget(fields, 1)
 
         avatar = QFrame()
         avatar.setObjectName("avatarPanel")
+        avatar.setMaximumWidth(220)
+        avatar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         avatar_layout = QVBoxLayout(avatar)
         avatar_layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         caption = QLabel("Avatar (opcional)"); caption.setObjectName("registrationFieldLabel")
@@ -213,11 +225,12 @@ class FirstUserSetupView(QWidget):
         self.avatar_preview = QLabel("AL")
         self.avatar_preview.setObjectName("avatarPreview")
         self.avatar_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.avatar_preview.setFixedSize(170, 170)
+        self.avatar_preview.setFixedSize(112, 112)
         avatar_layout.addWidget(self.avatar_preview, 0, Qt.AlignmentFlag.AlignHCenter)
         self.avatar_label = QLabel("Nenhum avatar selecionado")
         self.avatar_label.setObjectName("registrationHint")
         self.avatar_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.avatar_label.setWordWrap(True)
         avatar_layout.addWidget(self.avatar_label)
         choose = QPushButton("Selecionar avatar")
         choose.setObjectName("avatarChooseButton")
@@ -229,61 +242,107 @@ class FirstUserSetupView(QWidget):
         remove.clicked.connect(self._remove_avatar)
         avatar_layout.addWidget(choose)
         avatar_layout.addWidget(remove)
-        root.addWidget(avatar, 1)
+        root.addWidget(avatar, 0)
         return page
+
+    def _usage_page(self) -> QWidget:
+        page=QWidget(); page.setObjectName('registrationPage')
+        root=QVBoxLayout(page); root.setContentsMargins(40,8,40,12); root.setSpacing(12)
+        heading=QLabel('Como você pretende utilizar o SmartFile?'); heading.setObjectName('registrationSectionTitle')
+        root.addWidget(heading)
+        hint=QLabel('Escolha o ambiente mais adequado às suas necessidades.'); hint.setWordWrap(True); root.addWidget(hint)
+        self.usage_group=QButtonGroup(self); self.usage_group.setExclusive(True)
+        cards = QHBoxLayout(); cards.setSpacing(12)
+        for code,label in (('INDIVIDUAL','Individual\nOrganize seus arquivos pessoais.'),
+                           ('ORGANIZATION','Organização\nGerencie documentos e colaboradores.')):
+            button=QRadioButton(label); button.setObjectName('templateCard'); button.setProperty('usageType',code)
+            IconProvider.apply(button, 'user' if code=='INDIVIDUAL' else 'organization')
+            button.setMinimumHeight(95); self.usage_group.addButton(button); cards.addWidget(button)
+            if code=='INDIVIDUAL': button.setChecked(True)
+            button.toggled.connect(lambda checked: checked and hasattr(self,'profile') and self._usage_changed())
+        root.addLayout(cards)
+        root.addStretch(); return page
+
+    def _usage_changed(self):
+        selected=self.usage_group.checkedButton()
+        organizational=bool(selected and selected.property('usageType')=='ORGANIZATION')
+        if self.organization_name.text() in ('Minha Organização','Meu espaço pessoal'):
+            self.organization_name.setText('Minha Organização' if organizational else 'Meu espaço pessoal')
+        self.organization_heading.setText('Configure sua organização' if organizational else 'Configure seu espaço pessoal')
+        self.organization_name_label.setText('Nome da organização:' if organizational else 'Nome do espaço pessoal:')
+        self.organization_description.setPlaceholderText('Descreva brevemente esta organização' if organizational else 'Descreva brevemente seu espaço pessoal')
+        old=self.profile.currentData(); self.profile.clear()
+        options=[('Empresarial','BUSINESS')] if organizational else [('Pessoal','PERSONAL'),('Estudante','STUDENT')]
+        for label,code in options: self.profile.addItem(label,code)
+        index=self.profile.findData(old)
+        if index>=0: self.profile.setCurrentIndex(index)
+        self._suggest_plan(str(self.profile.currentData()))
 
     def _organization_page(self) -> QWidget:
         page = QWidget(); page.setObjectName("registrationPage")
-        root = QVBoxLayout(page); root.setContentsMargins(80, 12, 80, 20); root.setSpacing(16)
-        heading = QLabel("Configure sua organização")
+        root = QVBoxLayout(page); root.setContentsMargins(4, 4, 4, 4); root.setSpacing(8)
+        root.setAlignment(Qt.AlignmentFlag.AlignTop)
+        heading = QLabel("Configure sua organização"); self.organization_heading=heading
         heading.setObjectName("registrationSectionTitle")
         root.addWidget(heading)
-        hint = QLabel("A organização separa documentos, pastas, histórico e sincronização.")
+        hint = QLabel("Este espaço separa documentos, pastas, histórico e sincronização.")
         hint.setObjectName("registrationHint"); root.addWidget(hint)
-        form = QFormLayout(); form.setSpacing(14)
+        form = QGridLayout(); form.setHorizontalSpacing(12); form.setVerticalSpacing(5)
+        form.setColumnStretch(0, 1); form.setColumnStretch(1, 1)
         self.organization_name = QLineEdit("Minha Organização")
-        self.organization_description = QTextEdit(); self.organization_description.setMaximumHeight(110)
+        self.organization_description = QTextEdit(); self.organization_description.setFixedHeight(66)
         self.organization_description.setPlaceholderText("Descreva brevemente esta organização")
-        self.organization_icon = QComboBox(); self.organization_icon.addItems(["organization", "business", "school", "folder", "home"])
-        self.organization_color = QComboBox(); self.organization_color.addItems(["#2563eb", "#16a34a", "#7c3aed", "#ea580c", "#dc2626"])
-        form.addRow("Nome da organização:", self.organization_name)
-        form.addRow("Descrição (opcional):", self.organization_description)
-        form.addRow("Ícone:", self.organization_icon)
-        form.addRow("Cor:", self.organization_color)
+        self.organization_icon = QComboBox()
+        for label,code in [('Organização','organization'),('Empresa','business'),('Escola','school'),('Pasta','folder'),('Casa','home')]:
+            icon = code if code in ('organization','folder') else 'organization'
+            self.organization_icon.addItem(IconProvider.icon(icon),label,code)
+        self.organization_color = QComboBox()
+        for label,code in [('Azul','#2563eb'),('Verde','#16a34a'),('Roxo','#7c3aed'),('Laranja','#ea580c'),('Vermelho','#dc2626')]:
+            self.organization_color.addItem(label,code)
+        self.organization_name_label=QLabel('Nome da organização:')
+        form.addWidget(self.organization_name_label, 0, 0, 1, 2)
+        form.addWidget(self.organization_name, 1, 0, 1, 2)
+        form.addWidget(QLabel("Descrição (opcional):"), 2, 0, 1, 2)
+        form.addWidget(self.organization_description, 3, 0, 1, 2)
+        form.addWidget(QLabel("Ícone:"), 4, 0)
+        form.addWidget(QLabel("Cor:"), 4, 1)
+        form.addWidget(self.organization_icon, 5, 0)
+        form.addWidget(self.organization_color, 5, 1)
         root.addLayout(form); root.addStretch()
         return page
 
     def _template_page(self) -> QWidget:
         page = QWidget(); page.setObjectName("registrationPage")
-        root = QVBoxLayout(page); root.setContentsMargins(38, 6, 38, 18); root.setSpacing(14)
+        root = QVBoxLayout(page); root.setContentsMargins(4, 4, 4, 4); root.setSpacing(8)
+        root.setAlignment(Qt.AlignmentFlag.AlignTop)
         heading = QLabel("Escolha uma estrutura inicial")
         heading.setObjectName("registrationSectionTitle"); root.addWidget(heading)
-        hint = QLabel(
-            "O template cria as pastas iniciais e também sugere o perfil de recursos. "
-            "O perfil poderá ser alterado depois nas configurações da organização."
-        )
-        hint.setObjectName("registrationHint"); root.addWidget(hint)
+        hint = QLabel("Escolha o perfil de recursos e, separadamente, a estrutura inicial de pastas.")
+        hint.setObjectName("registrationHint"); hint.setWordWrap(True); root.addWidget(hint)
+        self.profile=QComboBox()
+        profile_row=QVBoxLayout(); profile_row.setSpacing(5)
+        profile_row.addWidget(QLabel('Perfil de recursos:')); profile_row.addWidget(self.profile); root.addLayout(profile_row)
         self.storage_plan = QComboBox()
         self.storage_plan.addItem("Pessoal — 10 GB", "PERSONAL_10GB")
         self.storage_plan.addItem("Estudante — 20 GB", "STUDENT_20GB")
         self.storage_plan.addItem("Empresarial — 60 GB", "BUSINESS_60GB")
-        cards = QGridLayout(); cards.setSpacing(14)
+        cards = QGridLayout(); cards.setSpacing(8)
         self.templates = QButtonGroup(self); self.templates.setExclusive(True)
         descriptions = {
-            "PERSONAL": "Pastas pessoais, busca inteligente e sincronização protegida.",
-            "STUDENT": "Estrutura acadêmica, filtros indexados e ferramentas de PDF.",
-            "BUSINESS": "Controle de acesso, auditoria, solicitações, prazos e transporte de TI.",
-            "EMPTY": "Estrutura vazia com recursos essenciais de documentos e busca.",
+            "PERSONAL": "Arquivos pessoais",
+            "STUDENT": "Pastas para estudos",
+            "BUSINESS": "Pastas institucionais",
+            "EMPTY": "Sem pastas iniciais",
         }
         for index, (code, name) in enumerate((("PERSONAL", "Pessoal"), ("STUDENT", "Estudante"), ("BUSINESS", "Empresarial"), ("EMPTY", "Começar vazio"))):
             radio = QRadioButton(f"{name}\n{descriptions[code]}")
             radio.setObjectName("templateCard"); radio.setProperty("templateCode", code)
-            radio.setMinimumHeight(105); radio.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            radio.setMinimumHeight(76); radio.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             self.templates.addButton(radio); cards.addWidget(radio, index // 2, index % 2)
-            radio.toggled.connect(lambda checked, value=code: checked and self._suggest_plan(value))
             if index == 0: radio.setChecked(True)
         root.addLayout(cards)
-        plan_row = QFormLayout(); plan_row.addRow("Plano de armazenamento lógico:", self.storage_plan)
+        plan_row = QVBoxLayout(); plan_row.setSpacing(5)
+        plan_row.addWidget(QLabel("Armazenamento:")); plan_row.addWidget(self.storage_plan)
         root.addLayout(plan_row); root.addStretch()
         return page
 
@@ -303,7 +362,7 @@ class FirstUserSetupView(QWidget):
     def _field(self, layout, row, column, label, placeholder, icon, password=False):
         caption = QLabel(label); caption.setObjectName("registrationFieldLabel")
         layout.addWidget(caption, row, column)
-        field = QLineEdit(); field.setPlaceholderText(placeholder); field.setMinimumHeight(48)
+        field = QLineEdit(); field.setPlaceholderText(placeholder); field.setMinimumHeight(40)
         field.setEchoMode(QLineEdit.EchoMode.Password if password else QLineEdit.EchoMode.Normal)
         field.addAction(IconProvider.icon(icon), QLineEdit.ActionPosition.LeadingPosition)
         if password:
@@ -334,7 +393,7 @@ class FirstUserSetupView(QWidget):
         if self._registration_complete:
             self.enter_requested.emit(); return
         if index == 0 and not self._validate_personal(): return
-        if index == 1 and not self.organization_name.text().strip():
+        if index == 2 and not self.organization_name.text().strip():
             self.show_error("Informe o nome da organização."); self.organization_name.setFocus(); return
         if index == 2:
             self._refresh_summary()
@@ -358,10 +417,12 @@ class FirstUserSetupView(QWidget):
             email=self.email.text() or None, phone=self.phone.text() or None,
             password=self.password.text(), password_confirmation=self.confirmation.text(),
             template_code=code, storage_plan_code=str(self.storage_plan.currentData()),
+            usage_type=str(self.usage_group.checkedButton().property('usageType')),
+            profile_code=str(self.profile.currentData()),
             organization_name=self.organization_name.text(),
             organization_description=self.organization_description.toPlainText() or None,
-            organization_icon=self.organization_icon.currentText(),
-            organization_color=self.organization_color.currentText(), avatar_path=self.avatar_path,
+            organization_icon=str(self.organization_icon.currentData()),
+            organization_color=str(self.organization_color.currentData()), avatar_path=self.avatar_path,
         )
 
     def show_completion(self, recovery_codes: tuple[str, ...] = ()) -> None:
@@ -404,9 +465,10 @@ class FirstUserSetupView(QWidget):
         request = self.request(); folders = FOLDER_TEMPLATES.get(request.template_code, ())
         self.summary.setText(
             f"<div style='line-height:150%'><b>Usuário:</b> {request.display_name}<br>"
-            f"<b>Nome de usuário:</b> {request.username}<br><b>Organização:</b> {request.organization_name}<br>"
+            f"<b>Nome de usuário:</b> {request.username}<br><b>{'Organização' if request.usage_type == 'ORGANIZATION' else 'Espaço pessoal'}:</b> {request.organization_name}<br>"
+            f"<b>Tipo de utilização:</b> {'Organização' if request.usage_type == 'ORGANIZATION' else 'Individual'}<br>"
             f"<b>Template inicial:</b> {request.template_code}<br><b>Perfil de recursos:</b> "
-            f"{OrganizationFeatureCatalog().for_profile(request.template_code).profile_name}<br>"
+            f"{OrganizationFeatureCatalog().for_profile(request.profile_code).profile_name}<br>"
             f"<b>Plano:</b> {self.storage_plan.currentText()}<br>"
             f"<b>Papel:</b> OWNER<br><b>Pastas:</b> {', '.join(folders) if folders else 'Nenhuma pasta automática'}</div>"
         )
@@ -418,12 +480,12 @@ class FirstUserSetupView(QWidget):
 
     def _update_navigation(self) -> None:
         index = self.stack.currentIndex()
-        names = ("Dados pessoais", "Organização", "Template e armazenamento", "Resumo")
+        names = ("Dados pessoais", "Tipo de utilização", "Configuração", "Resumo")
         self.steps_label.setText(f"Etapa {index + 1} de 4 — {names[index]}")
         self.step_indicator.set_step(index, self._registration_complete)
         self.back_button.setVisible(index > 0 and not self._registration_complete)
         self.cancel_button.setVisible(not self._registration_complete)
-        self.top_back_button.setVisible(not self._registration_complete)
+        self.top_back_button.setVisible(False)
         if self._registration_complete:
             self.next_button.setText("Entrar no SmartFile  →")
         elif index == 3:
@@ -465,7 +527,7 @@ class FirstUserSetupView(QWidget):
         source = QPixmap(path)
         if source.isNull(): self.show_error("A imagem selecionada não pôde ser carregada."); return
         self.avatar_path = path; self.avatar_label.setText(Path(path).name)
-        size = 160
+        size = self.avatar_preview.width()
         target = QPixmap(size, size); target.fill(Qt.GlobalColor.transparent)
         painter = QPainter(target); painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         clip = QPainterPath(); clip.addEllipse(0, 0, size, size); painter.setClipPath(clip)

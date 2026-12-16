@@ -16,3 +16,5 @@ class RegistrationRequest:
     organization_icon: str = "organization"
     organization_color: str = "#2563eb"
     avatar_path: str | None = None
+    usage_type: str | None = None
+    profile_code: str | None = None

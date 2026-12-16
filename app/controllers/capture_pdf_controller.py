@@ -440,8 +440,10 @@ class CapturePdfController:
             allowed = None
             if self.session_context and self.session_context.is_authenticated():
                 allowed = [member.organization_id for member in self.session_context.memberships]
-            organizations, _folders = self.document_service.import_destinations(allowed)
-            dialog = DocumentCodeDialog(self.pattern_service, organizations, parent=self.view)
+            organizations, folders = self.document_service.import_destinations(allowed)
+            dialog = DocumentCodeDialog(self.pattern_service, organizations,
+                                        folders_by_organization=folders, parent=self.view)
+            dialog.title_input.setText(self.state.output_name or "Documento digitalizado")
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
             values = dialog.values()
@@ -454,8 +456,13 @@ class CapturePdfController:
                     progress(10, "Gerando documento final")
                     if cancelled(): raise InterruptedError
                     CapturePdfService.materialize(snapshot, temporary)
-                    progress(55, "Validando código e adicionando ao GED")
+                    progress(55, "Validando documento e adicionando ao SmartFile")
                     if cancelled(): raise InterruptedError
+                    if values["mode"] == "manual":
+                        return self.document_service.import_document(
+                            str(temporary), values["folder_id"], organization_id=organization_id,
+                            title=values["title"], description=values["description"],
+                            source_type=source_type, sync_cloud=values["sync_cloud"], cancelled=cancelled)
                     return self.pattern_service.add_document(organization_id, values["code"],
                         str(temporary), sync_cloud=values["sync_cloud"], source_type=source_type,
                         cancelled=cancelled)

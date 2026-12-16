@@ -3,7 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialogButtonBox
+from PyQt6.QtWidgets import QApplication, QDialogButtonBox, QSplitter
 
 from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
@@ -68,6 +68,8 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     document_service = DocumentService(database=db)
     organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
     dialog = DocumentStudioDialog(pattern_service, document_service, [organization_model])
+    assert dialog.minimumWidth() <= 800
+    assert dialog.findChild(QSplitter, "studioWorkbench").childrenCollapsible()
     dialog.show(); _APP.processEvents()
     folder_item = dialog.tree.topLevelItem(0).child(0).child(0)
     assert folder_item.data(0, dialog.FOLDER_ROLE) == folder_id

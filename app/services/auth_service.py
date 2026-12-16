@@ -110,7 +110,8 @@ class AuthService:
                     )
                 organization.icon=request.organization_icon; organization.color=request.organization_color
                 organization.template_code=request.template_code.upper()
-                organization.profile_code=request.template_code.upper()
+                organization.profile_code=(request.profile_code or request.template_code).upper()
+                organization.usage_type=(request.usage_type or ('ORGANIZATION' if organization.profile_code == 'BUSINESS' else 'INDIVIDUAL')).upper()
                 self.organizations.repository.update(organization)
                 OrganizationFeatureService(self.database).initialize_defaults(
                     organization, user_id=user.id,
@@ -414,7 +415,14 @@ class AuthService:
         if self.users.find_by_username(username): raise UserAlreadyExistsError("Nome de usuário já cadastrado.")
         if email and self.users.find_by_email(email): raise EmailAlreadyExistsError("E-mail já cadastrado.")
         self._validate_password(username,request.password,request.password_confirmation)
-        if request.template_code.upper() not in self.templates.TEMPLATES: raise RegistrationError("Selecione um perfil inicial.")
+        if request.template_code.upper() not in self.templates.TEMPLATES: raise RegistrationError("Selecione uma estrutura inicial.")
+        profile=(request.profile_code or request.template_code).upper()
+        if profile not in OrganizationFeatureService.PROFILE_NAMES: raise RegistrationError("Selecione um perfil válido.")
+        if request.usage_type is not None:
+            usage=request.usage_type.upper()
+            if usage not in ('INDIVIDUAL','ORGANIZATION'): raise RegistrationError("Selecione um tipo de utilização válido.")
+            if (usage == 'ORGANIZATION' and profile != 'BUSINESS') or (usage == 'INDIVIDUAL' and profile not in ('PERSONAL','STUDENT')):
+                raise RegistrationError("O perfil não corresponde ao tipo de utilização.")
         if not request.organization_name.strip(): raise RegistrationError("Informe o nome da organização.")
         if len(request.organization_name.strip()) > 100: raise RegistrationError("O nome da organização deve possuir até 100 caracteres.")
         return username,email,display_name

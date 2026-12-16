@@ -253,13 +253,11 @@ class DocumentView(QWidget):
             ("Novo", "new", self.create_folder_requested.emit),
             ("Importar", "import", self.import_requested.emit),
             ("Por código", "viewer_search", self.pattern_import_requested.emit),
-            ("Studio", "provider_settings", self.pattern_admin_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
             ("Scanner", "scanner", self.scanner_requested.emit),
             ("Visualizar", "visualize", lambda: self._emit_for_selected(self.visualize_requested)),
             ("PDF Tools", "pdf", lambda: self._emit_for_selected(self.pdf_tools_requested)),
             ("Converter", "converter", lambda: self._emit_for_selected(self.convert_requested)),
-            ("Assinar", "sign", lambda: self._emit_for_selected(self.sign_requested)),
             ("Favorito", "action_star", lambda: self._emit_for_selected(self.favorite_requested)),
             ("Excluir", "action_trash", lambda: self._emit_for_selected(self.delete_requested)),
             ("Mais", "more", lambda: None),
@@ -289,10 +287,6 @@ class DocumentView(QWidget):
                 self.btn_sync = widget
             if text == "Mais":
                 self.btn_more = widget
-        self.action_buttons["Studio"].setToolTip(
-            "SmartFile Studio — publicar e administrar padrões documentais"
-        )
-        self.action_buttons["Studio"].setVisible(False)
         self.more_menu = QMenu(self.btn_more)
         self.more_copy_action = self.more_menu.addAction(
             IconProvider.icon("copy"), "Copiar",
@@ -310,14 +304,12 @@ class DocumentView(QWidget):
             lambda: self._emit_for_selected(self.delete_requested),
         )
         self.more_pattern_action = self.more_menu.addAction(IconProvider.icon("viewer_search"), "Adicionar por código…", self.pattern_import_requested.emit)
-        self.more_studio_action = self.more_menu.addAction(IconProvider.icon("provider_settings"), "SmartFile Studio…", self.pattern_admin_requested.emit)
         self.more_menu.addSeparator()
         self.more_tools_actions = [
             self.more_menu.addAction(IconProvider.icon("scanner"), "Captura e PDF", self.scanner_requested.emit),
             self.more_menu.addAction(IconProvider.icon("visualize"), "Visualizar documento", lambda: self._emit_for_selected(self.visualize_requested)),
             self.more_menu.addAction(IconProvider.icon("pdf"), "Ferramentas de PDF", lambda: self._emit_for_selected(self.pdf_tools_requested)),
             self.more_menu.addAction(IconProvider.icon("converter"), "Converter", lambda: self._emit_for_selected(self.convert_requested)),
-            self.more_menu.addAction(IconProvider.icon("sign"), "Assinar", lambda: self._emit_for_selected(self.sign_requested)),
         ]
         self.more_copy_action.setShortcut(QKeySequence.StandardKey.Copy)
         self.more_paste_action.setShortcut(QKeySequence.StandardKey.Paste)
@@ -821,13 +813,6 @@ class DocumentView(QWidget):
         self.btn_import.setEnabled(can_import)
         self.action_buttons["Por código"].setEnabled(can_import)
         self.more_pattern_action.setEnabled(can_import)
-        organization_id = getattr(getattr(context, "active_organization", None), "id", None)
-        member = next((item for item in getattr(context, "memberships", [])
-                       if item.organization_id == organization_id and item.status == "ACTIVE"), None)
-        can_publish_patterns = bool(context and (
-            context.is_system_admin() or (member and member.role in {"OWNER", "ADMIN"})))
-        self.action_buttons["Studio"].setVisible(can_publish_patterns)
-        self.more_studio_action.setVisible(can_publish_patterns)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
         self.action_buttons["Favorito"].setEnabled(can_update)
@@ -837,8 +822,7 @@ class DocumentView(QWidget):
         self.more_tools_actions[1].setEnabled(can_update)
         self.more_tools_actions[2].setEnabled(can_update)
         self.more_tools_actions[3].setEnabled(can_update)
-        self.more_tools_actions[4].setEnabled(can_update)
-        for name in ("Scanner", "PDF Tools", "Converter", "Assinar"):
+        for name in ("Scanner", "PDF Tools", "Converter"):
             self.action_buttons[name].setEnabled(can_tools)
         self.btn_new_folder.setEnabled(can_folder)
         self.btn_rename_folder.setEnabled(can_folder)
@@ -874,7 +858,6 @@ class DocumentView(QWidget):
                 feature_set.has("audit_history"),
             ))
         )
-        self.action_buttons["Assinar"].setVisible(feature_set.has("digital_signature"))
         self.btn_remote_mount.setVisible(feature_set.has("multicloud_workspace"))
         if not feature_set.has("cloud_sync"):
             self.cloud_combo.setCurrentIndex(0)

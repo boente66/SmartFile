@@ -1,5 +1,8 @@
 # SmartFile Studio
 
+Para um procedimento completo de criação de tipos documentais e explicação das
+propriedades JSON, consulte o [Manual para desenvolvedores — Tipos documentais](../Manual_Desenvolvedor_Tipos_Documentais.md).
+
 O Studio separa definições operacionais dos rascunhos. A janela de trabalho oferece rascunhos e ensaios, padrões publicados e histórico/auditoria. O acesso está em **Configurações → Configuração documental → Abrir SmartFile Studio** e também no botão **Studio** da barra de Documentos. A ação aparece apenas para OWNER/ADMIN da organização ou administrador do sistema.
 
 Na aba **Rascunhos e ensaios**, a árvore à esquerda lista as pastas da organização e os rascunhos salvos. Clique com o botão esquerdo em uma pasta para vinculá-la ao JSON em edição; essa seleção preenche `folder_id` com o identificador real da pasta na organização selecionada. O editor mantém a definição JSON do motor existente, oferece visualização dos campos, salva rascunhos isolados, valida destino e conflitos e executa ensaios sem publicar nem gravar documentos. A gravação usa revisão otimista para detectar alterações concorrentes.

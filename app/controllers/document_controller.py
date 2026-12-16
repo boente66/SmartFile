@@ -263,17 +263,26 @@ class DocumentController:
             allowed = None
             if self.session_context and self.session_context.is_authenticated():
                 allowed = [item.organization_id for item in self.session_context.memberships]
-            organizations, _folders = self.service.import_destinations(allowed)
-            dialog = DocumentCodeDialog(self.pattern_service, organizations, file_path=source, parent=self.view)
+            organizations, folders = self.service.import_destinations(allowed)
+            dialog = DocumentCodeDialog(self.pattern_service, organizations,
+                                        folders_by_organization=folders, file_path=source, parent=self.view)
+            dialog.title_input.setText(Path(source).stem)
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
             values = dialog.values()
             org_id = values["organization_id"]
             actor = self.service.audit.capture(org_id)
-            worker = FileOperationWorker(
-                lambda progress, cancelled: self.pattern_service.add_document(
+            if values["mode"] == "manual":
+                add_document = lambda progress, cancelled: self.service.import_document(
+                    source, values["folder_id"], organization_id=org_id, title=values["title"],
+                    description=values["description"], source_type="IMPORT",
+                    sync_cloud=values["sync_cloud"], cancelled=cancelled)
+            else:
+                add_document = lambda progress, cancelled: self.pattern_service.add_document(
                     org_id, values["code"], source, sync_cloud=values["sync_cloud"],
-                    cancelled=cancelled), audit_actor=actor)
+                    cancelled=cancelled)
+            worker = FileOperationWorker(
+                add_document, audit_actor=actor)
             self._import_worker = worker
             def complete(document):
                 if self._import_worker is not worker:

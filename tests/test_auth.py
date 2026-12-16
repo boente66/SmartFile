@@ -46,6 +46,53 @@ def test_first_access_registration_hash_membership_session_and_logout(tmp_path: 
     assert database.fetch_one("SELECT revoked_at FROM sessions WHERE id=?", (session_id,))["revoked_at"]
 
 
+def test_registration_keeps_business_profile_with_empty_template_and_isolation(tmp_path):
+    database=Database(str(tmp_path/'smartfile.db')); auth=AuthService(database,SessionContext())
+    auth.register_first_user(_request())
+    original=auth.session_context.active_organization.id
+    request=replace(_request(template='EMPTY',username='empresa',email='empresa@example.com'),
+                    usage_type='ORGANIZATION',profile_code='BUSINESS',organization_name='Empresa')
+    user=auth.register_user(request)
+    org=auth.session_context.active_organization
+    assert (org.usage_type,org.profile_code,org.template_code)==('ORGANIZATION','BUSINESS','EMPTY')
+    assert not user.is_superuser and org.id!=original
+    assert not database.fetch_one('SELECT 1 FROM organization_members WHERE user_id=? AND organization_id=?',(user.id,original))
+    assert not database.fetch_one('SELECT 1 FROM folders WHERE organization_id=?',(org.id,))
+    from app.services.organization_feature_service import OrganizationFeatureService
+    assert OrganizationFeatureService(database).for_organization(org).has('access_control')
+    reopened=Database(str(tmp_path/'smartfile.db'))
+    row=reopened.fetch_one('SELECT usage_type,profile_code,template_code FROM organizations WHERE id=?',(org.id,))
+    assert tuple(row)==('ORGANIZATION','BUSINESS','EMPTY')
+
+
+def test_individual_registration_retains_separate_profile_and_template(tmp_path):
+    database=Database(str(tmp_path/'individual.db')); auth=AuthService(database)
+    request=replace(_request(template='EMPTY'),usage_type='INDIVIDUAL',profile_code='STUDENT')
+    auth.register_first_user(request)
+    org=auth.session_context.active_organization
+    assert (org.usage_type,org.profile_code,org.template_code)==('INDIVIDUAL','STUDENT','EMPTY')
+    assert not database.fetch_one('SELECT 1 FROM folders WHERE organization_id=?',(org.id,))
+
+
+def test_first_registration_business_empty_has_business_capabilities(tmp_path):
+    from app.services.organization_feature_service import OrganizationFeatureService
+    database=Database(str(tmp_path/'business.db')); auth=AuthService(database)
+    auth.register_first_user(replace(_request(template='EMPTY'),usage_type='ORGANIZATION',profile_code='BUSINESS'))
+    org=auth.session_context.active_organization
+    assert org.template_code=='EMPTY' and org.profile_code=='BUSINESS'
+    assert OrganizationFeatureService(database).for_organization(org).has('access_control')
+
+
+def test_existing_organization_usage_migrates_from_profile(tmp_path):
+    path=tmp_path/'migration.db'; database=Database(str(path))
+    database.execute_query("UPDATE organizations SET profile_code='BUSINESS'")
+    database.execute_query('ALTER TABLE organizations DROP COLUMN usage_type')
+    database.execute_query('PRAGMA user_version=27')
+    database.close()
+    upgraded=Database(str(path))
+    assert upgraded.fetch_one('SELECT usage_type,profile_code FROM organizations WHERE is_default=1')['usage_type']=='ORGANIZATION'
+
+
 @pytest.mark.parametrize(
     ("template", "expected"),
     [("PERSONAL", 6), ("STUDENT", 6), ("BUSINESS", 8), ("EMPTY", 0)],

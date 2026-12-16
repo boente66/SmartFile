@@ -25,6 +25,10 @@ assets/screenshots/*.webp
 !assets/screenshots/smartfile-cadastro-etapa-3-template.png
 !assets/screenshots/smartfile-cadastro-etapa-4-resumo.png
 !assets/screenshots/smartfile-cadastro-concluido-redigido.png
+!assets/screenshots/smartfile-documentos-tema-escuro.png
+!assets/screenshots/smartfile-documentos-tema-claro.png
+!assets/screenshots/smartfile-captura-pdf-tema-escuro.png
+!assets/screenshots/smartfile-captura-pdf-tema-claro.png
 tokens/
 storage/
 temp/

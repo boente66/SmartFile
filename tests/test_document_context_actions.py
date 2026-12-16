@@ -44,6 +44,15 @@ def test_left_click_on_more_button_opens_contextual_menu():
     view.close()
 
 
+def test_document_overflow_has_no_studio_or_signature_popup_shortcuts():
+    view = DocumentView()
+    labels = {action.text() for action in view.more_menu.actions()}
+    assert not any("Studio" in label for label in labels)
+    assert "Assinar" not in labels
+    assert "Abrir SmartFile Studio" not in labels
+    view.close()
+
+
 def test_document_keyboard_shortcuts_emit_expected_actions():
     view = _selected_view()
     copied = QSignalSpy(view.copy_requested)

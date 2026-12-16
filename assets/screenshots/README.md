@@ -20,3 +20,19 @@ Não representam uma organização ou instalação real.
 
 - [Modo Design Corporativo — prévia e cadastro institucional](smartfile-beta10-modo-design.png)
 - [Auditoria — filtros, usuários e instalações](smartfile-beta10-auditoria.png)
+
+## Aparência da tela de documentos — 13/12/2026
+
+Capturas fornecidas pelo usuário para atualizar o manual e ilustrar os temas
+escuro e claro da interface.
+
+- [Documentos — tema escuro](smartfile-documentos-tema-escuro.png)
+- [Documentos — tema claro](smartfile-documentos-tema-claro.png)
+
+## Captura e PDF — 14/12/2026
+
+Capturas fornecidas pelo usuário para reproduzir a aparência nos temas escuro e
+claro e atualizar o manual.
+
+- [Captura e PDF — tema escuro](smartfile-captura-pdf-tema-escuro.png)
+- [Captura e PDF — tema claro](smartfile-captura-pdf-tema-claro.png)

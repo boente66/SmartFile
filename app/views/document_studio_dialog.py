@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QRegularExpression, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QGuiApplication, QSyntaxHighlighter, QTextCharFormat
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
@@ -101,8 +102,12 @@ class DocumentStudioDialog(QDialog):
         self._language = self._load_language()
         self.setWindowTitle(self._t("title"))
         self.setObjectName("documentStudio")
-        self.resize(1360, 760)
-        self.setMinimumSize(980, 620)
+        screen = QGuiApplication.primaryScreen()
+        available = screen.availableGeometry() if screen else None
+        width = min(1360, available.width() - 32) if available else 1200
+        height = min(760, available.height() - 32) if available else 700
+        self.setMinimumSize(min(800, max(640, width)), min(500, max(420, height)))
+        self.resize(max(self.minimumWidth(), width), max(self.minimumHeight(), height))
         self._build_ui()
         self._load_organizations()
 
@@ -122,21 +127,31 @@ class DocumentStudioDialog(QDialog):
         root = QVBoxLayout(self)
         header = QFrame(); header.setObjectName("studioHeader")
         header_layout = QHBoxLayout(header)
+        self._header_layout = header_layout
         brand = QLabel("▱  " + self._t("title")); brand.setObjectName("studioTitle")
         header_layout.addWidget(brand)
         description = QLabel(self._t("subtitle")); description.setObjectName("studioSubtitle")
         header_layout.addWidget(description, 1)
         close = QPushButton("×"); close.setAccessibleName("Close SmartFile Studio")
+        close.setObjectName("studioCloseButton")
         close.clicked.connect(self.accept); header_layout.addWidget(close)
         root.addWidget(header)
 
-        self.tabs = QTabWidget(); root.addWidget(self.tabs, 1)
+        self.tabs = QTabWidget(); self.tabs.setObjectName("studioSections")
+        self.tabs.setTabPosition(QTabWidget.TabPosition.West)
+        self.tabs.tabBar().setObjectName("studioNavigationTabs")
+        root.addWidget(self.tabs, 1)
         self.draft_tab = QWidget(); self._build_draft_tab()
         self.tabs.addTab(self.draft_tab, self._t("drafts"))
         self.published_tab = QWidget(); self._build_published_tab()
         self.tabs.addTab(self.published_tab, self._t("published"))
         self.history_tab = QWidget(); self._build_history_tab()
         self.tabs.addTab(self.history_tab, self._t("history"))
+        # Keep the existing draft actions in the global toolbar for quick access.
+        close_index = self._header_layout.indexOf(close)
+        for button in (self.save_button, self.validate_button, self.publish_button):
+            self._header_layout.insertWidget(close_index, button)
+            close_index += 1
 
     def _build_draft_tab(self):
         root = QVBoxLayout(self.draft_tab)
@@ -144,6 +159,8 @@ class DocumentStudioDialog(QDialog):
         root.setSpacing(6)
         columns = QSplitter(Qt.Orientation.Horizontal)
         columns.setObjectName("studioWorkbench")
+        columns.setChildrenCollapsible(True)
+        columns.setHandleWidth(6)
         root.addWidget(columns, 1)
         left = QFrame(); left.setObjectName("studioExplorer"); left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(8, 8, 8, 8)
@@ -153,7 +170,8 @@ class DocumentStudioDialog(QDialog):
         left_layout.addWidget(QLabel(self._t("organization"))); left_layout.addWidget(self.organization)
         self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
         left_layout.addWidget(self.tree, 1)
-        self.new_draft_button = QPushButton(self._t("new")); left_layout.addWidget(self.new_draft_button)
+        self.new_draft_button = QPushButton(self._t("new")); self.new_draft_button.setObjectName("studioNewDraft")
+        left_layout.addWidget(self.new_draft_button)
         columns.addWidget(left)
 
         center = QFrame(); center.setObjectName("studioEditorPane"); center_layout = QVBoxLayout(center)
@@ -164,7 +182,9 @@ class DocumentStudioDialog(QDialog):
         self.pattern_key.setObjectName("studioPatternKey")
         center_layout.addWidget(QLabel(self._t("name"))); center_layout.addWidget(self.pattern_key)
         self.editor_tabs = QTabWidget()
+        self.editor_tabs.tabBar().setObjectName("studioEditorTabs")
         self.definition = QTextEdit(); self.definition.setObjectName("studioJsonEditor")
+        self.json_highlighter = _JsonHighlighter(self.definition.document())
         self.definition.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
         self.definition.setPlaceholderText(self._t("draft_placeholder"))
         self.editor_tabs.addTab(self.definition, self._t("json"))
@@ -183,12 +203,13 @@ class DocumentStudioDialog(QDialog):
         center_layout.addWidget(self.editor_status)
         columns.addWidget(center)
 
-        right = QWidget(); right_layout = QVBoxLayout(right)
+        right = QWidget(); right.setObjectName("studioTestPanel"); right_layout = QVBoxLayout(right)
         title = QLabel(self._t("test")); title.setObjectName("studioPanelTitle"); right_layout.addWidget(title)
         right_layout.addWidget(QLabel(self._t("code")))
         code_row = QHBoxLayout(); self.code = QLineEdit(); self.code.setObjectName("studioTestCode")
         code_row.addWidget(self.code, 1)
-        self.run_test_button = QPushButton(self._t("run")); IconProvider.apply(self.run_test_button, "scanner")
+        self.run_test_button = QPushButton(self._t("run")); self.run_test_button.setObjectName("studioRunTest")
+        IconProvider.apply(self.run_test_button, "scanner")
         code_row.addWidget(self.run_test_button); right_layout.addLayout(code_row)
         self.test_hint = QLabel(self._t("test_hint")); self.test_hint.setWordWrap(True); right_layout.addWidget(self.test_hint)
         self.test_result = QLabel(self._t("choose_draft")); self.test_result.setWordWrap(True)
@@ -199,12 +220,18 @@ class DocumentStudioDialog(QDialog):
         self.result_destination = QLabel(); self.result_destination.setWordWrap(True); right_layout.addWidget(self.result_destination)
         self.result_indices = QLabel(); self.result_indices.setWordWrap(True); right_layout.addWidget(self.result_indices)
         columns.addWidget(right)
-        columns.setSizes([280, 520, 450])
+        columns.setStretchFactor(0, 2)
+        columns.setStretchFactor(1, 5)
+        columns.setStretchFactor(2, 4)
+        columns.setSizes([280, 560, 480])
 
         bottom = QHBoxLayout(); self.status = QLabel(""); self.status.setWordWrap(True); bottom.addWidget(self.status, 1)
         self.save_button = QPushButton(self._t("save")); IconProvider.apply(self.save_button, "save")
+        self.save_button.setObjectName("studioSaveButton")
         self.validate_button = QPushButton(self._t("validate")); IconProvider.apply(self.validate_button, "certificate")
+        self.validate_button.setObjectName("studioValidateButton")
         self.publish_button = QPushButton(self._t("publish_action")); IconProvider.apply(self.publish_button, "cloud_sync")
+        self.publish_button.setObjectName("studioPublishButton")
         self.publish_button.setEnabled(False)
         bottom.addWidget(self.save_button); bottom.addWidget(self.validate_button); bottom.addWidget(self.publish_button)
         root.addLayout(bottom)
@@ -506,3 +533,47 @@ class _StudioTree(QTreeWidget):
             item = self.itemAt(event.position().toPoint())
             if item is not None:
                 self.left_item_clicked.emit(item, self.indexAt(event.position().toPoint()).column())
+
+
+class _JsonHighlighter(QSyntaxHighlighter):
+    """Add readable JSON token colors without changing the editable document."""
+
+    def __init__(self, document):
+        super().__init__(document)
+        self.theme_manager = IconProvider.manager().theme_manager
+        if self.theme_manager is not None:
+            self.theme_manager.changed.connect(self._theme_changed)
+        self._refresh_rules()
+
+    def _theme_changed(self, *_):
+        self._refresh_rules()
+        self.rehighlight()
+
+    def _refresh_rules(self):
+        theme = self.theme_manager.effective_theme() if self.theme_manager else "light"
+        colors = ({"number": "#8de08a", "literal": "#c3a6ff", "string": "#f2a75a", "key": "#68d8f3"}
+                  if theme == "dark" else
+                  {"number": "#15803d", "literal": "#7c3aed", "string": "#c2410c", "key": "#0875c9"})
+        self.rules = []
+        self._add_rule(r'(?<![\w.])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?', colors["number"])
+        self._add_rule(r'\b(?:true|false|null)\b', colors["literal"], bold=True)
+        self._add_rule(r'"(?:\\.|[^"\\])*"', colors["string"])
+        self._add_rule(r'"(?:\\.|[^"\\])*"(?=\s*:)', colors["key"], bold=True)
+
+    def _add_rule(self, pattern, color, *, bold=False):
+        style = QTextCharFormat()
+        style.setForeground(QColor(color))
+        if bold:
+            style.setFontWeight(700)
+        self.rules.append((QRegularExpression(pattern), style))
+
+    def highlightBlock(self, text):
+        matches = []
+        for pattern, style in self.rules:
+            iterator = pattern.globalMatch(text)
+            while iterator.hasNext():
+                match = iterator.next()
+                matches.append((match.capturedStart(), match.capturedLength(), style))
+        # Later key/string rules cover digits embedded in quoted values.
+        for start, length, style in matches:
+            self.setFormat(start, length, style)

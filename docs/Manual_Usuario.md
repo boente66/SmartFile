@@ -1,16 +1,15 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 2.0 — cadastro da Fase 2 em desenvolvimento
+**Versão do manual:** 2.1 — interface e captura dos temas atualizadas
 
-**Atualizado em:** 07/12/2026
+**Atualizado em:** 14/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
 **Plataformas:** Linux e Windows
 
-> O cadastro da Fase 2 mostrado neste manual corresponde a alterações locais em
-> desenvolvimento. Ele ainda não faz parte da versão publicada beta.10 nem está
-> necessariamente incluído no código desta branch no GitHub.
+> Este manual acompanha os fluxos presentes na branch de desenvolvimento. Os
+> recursos disponíveis podem variar conforme a versão instalada.
 
 ## 1. Apresentação
 
@@ -228,7 +227,12 @@ perfil não apaga pastas nem documentos.
 
 ## 6. Documentos
 
-![Documentos — pastas lógicas, filtros e painel de detalhes](../assets/screenshots/smartfile-beta7-documentos.png)
+As capturas abaixo mostram a mesma tela com os temas escuro e claro. O tema é
+configurado em **Configurações → Aparência** e a preferência é salva por usuário.
+
+![Documentos no tema escuro — navegação, lista e detalhes](../assets/screenshots/smartfile-documentos-tema-escuro.png)
+
+![Documentos no tema claro — navegação, lista e detalhes](../assets/screenshots/smartfile-documentos-tema-claro.png)
 
 
 ### Importar
@@ -245,6 +249,19 @@ do storage gerenciado.
 
 
 ![Importação — seleção de arquivos e pasta lógica de destino](../assets/screenshots/smartfile-beta7-importar-documentos.png)
+
+### Inclusão manual ou por código documental
+
+Ao adicionar um arquivo ou uma captura ao SmartFile, escolha a forma de inclusão:
+
+- **Manual:** selecione a pasta de destino, revise o título sugerido e informe
+  uma descrição opcional. O documento é salvo nessa pasta.
+- **Automático:** informe o código documental. O padrão publicado identifica os
+  campos, a classificação e a pasta configurada para aquele tipo documental.
+
+O modo automático requer um padrão publicado para a organização. A configuração
+é administrativa e está descrita no [guia de tipos documentais para
+desenvolvedores](Manual_Desenvolvedor_Tipos_Documentais.md).
 
 ### Pesquisar e filtrar
 
@@ -417,7 +434,13 @@ workspace, mantendo internamente separados os serviços de aquisição, composi�
 preview e persistência documental.
 
 
-![Captura e PDF — aquisição, páginas e saída avançada](../assets/screenshots/smartfile-beta7-captura-pdf.png)
+As capturas mostram a mesma área de **Captura e PDF** nos dois temas. O conteúdo
+do documento e os controles de scanner, páginas, recorte e saída mantêm as mesmas
+funções; somente as cores da interface acompanham a preferência de aparência.
+
+![Captura e PDF no tema escuro — scanner, páginas e prévia](../assets/screenshots/smartfile-captura-pdf-tema-escuro.png)
+
+![Captura e PDF no tema claro — scanner, páginas e prévia](../assets/screenshots/smartfile-captura-pdf-tema-claro.png)
 
 ### Digitalizar e organizar
 

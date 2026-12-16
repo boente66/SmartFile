@@ -73,3 +73,47 @@ def test_semantic_palette_tokens_drive_shared_controls():
     assert "QLineEdit:focus" in rules
     assert "QTableView, QTableWidget" in rules
     assert "QPushButton:checked" in rules
+
+
+def test_light_theme_uses_dark_buttons_with_readable_white_labels():
+    light = ThemeManager.tokens_for("light", "violet")
+    assert light["button"] == "#263445"
+    assert light["button_text"] == "#ffffff"
+    assert light["button_checked"] == "#7c3aed"
+    assert light["button_disabled"] == "#64748b"
+
+    transformed = ThemeManager._transform(
+        "QPushButton { background: #ffffff; color: #172033; }"
+        "QPushButton:hover { background: #eeeeee; color: #172033; }"
+        "QPushButton:disabled { background: #eeeeee; color: #777777; }"
+        "QPushButton#authPrimary { background: #1f9d4d; color: #ffffff; }",
+        "light",
+    )
+    assert "QPushButton {background: #263445; color: #ffffff" in transformed
+    assert "QPushButton:hover {background: #3b4d63; color: #ffffff" in transformed
+    assert "QPushButton:disabled {background: #64748b; color: #e2e8f0" in transformed
+    assert "QPushButton#authPrimary {background: #1f9d4d; color: #ffffff" in transformed
+
+
+def test_light_theme_keeps_transparent_toolbar_buttons_readable():
+    transformed = ThemeManager._transform(
+        "QPushButton#capturePdfAction { background: transparent; color: #e5e7eb; }"
+        "QPushButton#capturePdfAction:hover { background: #27323d; color: #ffffff; }"
+        "QPushButton#authLinkButton { background: transparent; color: #2563eb; }",
+        "light",
+    )
+    assert "QPushButton#capturePdfAction {background: transparent; color: #172033" in transformed
+    assert "QPushButton#capturePdfAction:hover {background: #3b4d63; color: #ffffff" in transformed
+    assert "QPushButton#authLinkButton {background: transparent; color: #2563eb" in transformed
+
+
+def test_login_theme_keeps_brand_panel_and_adapts_card_and_typography():
+    light = ThemeManager._semantic_stylesheet(ThemeManager.tokens_for("light", "green"))
+    dark = ThemeManager._semantic_stylesheet(ThemeManager.tokens_for("dark", "violet"))
+    assert "QWidget#authBrandPanel QLabel { color: #ffffff; }" in light
+    assert "QWidget#authBrandPanel QLabel { color: #ffffff; }" in dark
+    assert "QWidget#authCard { background: #ffffff; color: #172033" in light
+    assert "QWidget#authCard { background: #1b2430; color: #e7edf5" in dark
+    assert "QLabel#authBrandLogo { color: #ffffff; font-size: 34px" in light
+    assert "QPushButton#authPrimary { background: #159447; color: #ffffff" in light
+    assert "QPushButton#authPrimary { background: #7c3aed; color: #ffffff" in dark
