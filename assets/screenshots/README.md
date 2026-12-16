@@ -34,5 +34,5 @@ escuro e claro da interface.
 Capturas fornecidas pelo usuário para reproduzir a aparência nos temas escuro e
 claro e atualizar o manual.
 
-- [Captura e PDF — tema escuro](smartfile-captura-pdf-tema-escuro.png)
 - [Captura e PDF — tema claro](smartfile-captura-pdf-tema-claro.png)
+- [Captura e PDF — tema escuro](smartfile-captura-pdf-tema-escuro.png)

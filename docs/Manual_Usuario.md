@@ -438,9 +438,9 @@ As capturas mostram a mesma área de **Captura e PDF** nos dois temas. O conteú
 do documento e os controles de scanner, páginas, recorte e saída mantêm as mesmas
 funções; somente as cores da interface acompanham a preferência de aparência.
 
-![Captura e PDF no tema escuro — scanner, páginas e prévia](../assets/screenshots/smartfile-captura-pdf-tema-escuro.png)
-
 ![Captura e PDF no tema claro — scanner, páginas e prévia](../assets/screenshots/smartfile-captura-pdf-tema-claro.png)
+
+![Captura e PDF no tema escuro — scanner, páginas e prévia](../assets/screenshots/smartfile-captura-pdf-tema-escuro.png)
 
 ### Digitalizar e organizar
 
