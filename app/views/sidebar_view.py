@@ -5,7 +5,8 @@ from PyQt6.QtWidgets import (
     QLabel,
     QSizePolicy
 )
-from PyQt6.QtCore import pyqtSignal as Signal, Qt, QSize
+from PyQt6.QtCore import pyqtSignal as Signal, Qt, QSize, QEvent
+from app.i18n.translator import tr
 
 from app.ui.icon_provider import IconProvider
 
@@ -23,7 +24,9 @@ class SidebarView(QWidget):
 
         self._buttons = {}
 
+        self._request_count = 0
         self._setup_ui()
+        self._retranslate()
 
     # -------------------------
     # UI setup
@@ -46,6 +49,7 @@ class SidebarView(QWidget):
         layout.addWidget(subtitle)
 
         section = QLabel("FERRAMENTAS")
+        self.section = section
         section.setAlignment(Qt.AlignmentFlag.AlignLeft)
         section.setObjectName("sidebarSection")
         layout.addWidget(section)
@@ -121,7 +125,19 @@ class SidebarView(QWidget):
                 and feature_set.has("document_requests")
             )
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, 'section'):
+            self._retranslate()
+
+    def _retranslate(self):
+        self.section.setText(tr('FERRAMENTAS'))
+        for key, text in (('documents', 'Documentos'), ('converter', 'Converter'), ('capture_pdf', 'Captura e PDF')):
+            self._buttons[key].setText(tr(text))
+        self.set_request_badge(self._request_count)
+
     def set_request_badge(self, count):
-        button = self._buttons.get("deliveries")
+        self._request_count = count
+        button = self._buttons.get('deliveries')
         if button is not None:
-            button.setText("Solicitações e Entregas" + (f" · {count} nova(s)" if count else ""))
+            button.setText(tr('Solicitações e Entregas') + (f' · {count}' if count else ''))

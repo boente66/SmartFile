@@ -28,6 +28,7 @@ def test_expected_label_is_only_acceptance_and_replay_never_uses_network(tmp_pat
         assert main(['--replay-image',str(source),'--metadata',str(metadata),
                      '--output-directory',str(output),'--expected-size',label,'--expected-orientation','PORTRAIT'])==0
         report=json.loads((output/'measurement.json').read_text())
+        assert report['pdf_preview'] == 'UNCROPPED_DIAGNOSTIC'
         assert report['geometry']['standard_size']=='A4'
         assert report['homologation']['status']==('PASS' if label=='A4' else 'REVIEW')
         assert report['pdf_media_box_mm']==pytest.approx([210,297],abs=.01)

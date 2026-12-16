@@ -1,12 +1,13 @@
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QDialog,QHBoxLayout,QHeaderView,QPushButton,QTableWidget,QTableWidgetItem,QVBoxLayout
+from PyQt6.QtWidgets import QDialog,QGridLayout,QHeaderView,QPushButton,QTableWidget,QTableWidgetItem,QVBoxLayout
+from app.i18n.translator import tr
 
 
 class MemberManagementView(QDialog):
-    add_requested=pyqtSignal(); create_requested=pyqtSignal(); role_requested=pyqtSignal(int); deactivate_requested=pyqtSignal(int); remove_requested=pyqtSignal(int); transfer_requested=pyqtSignal(int)
+    add_requested=pyqtSignal(); create_requested=pyqtSignal(); role_requested=pyqtSignal(int); deactivate_requested=pyqtSignal(int); reactivate_requested=pyqtSignal(int); remove_requested=pyqtSignal(int); transfer_requested=pyqtSignal(int)
     def __init__(self,parent=None):
-        super().__init__(parent); self.setWindowTitle("Usuários e Permissões"); self.resize(820,500); root=QVBoxLayout(self); self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(["Nome","Username","E-mail","Papel","Status","Último login","Entrada"]); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); root.addWidget(self.table); bar=QHBoxLayout()
-        for text,slot in (("Adicionar existente",self.add_requested.emit),("Criar usuário",self.create_requested.emit),("Alterar papel",lambda:self._emit(self.role_requested)),("Desativar",lambda:self._emit(self.deactivate_requested)),("Remover",lambda:self._emit(self.remove_requested)),("Transferir propriedade",lambda:self._emit(self.transfer_requested))): button=QPushButton(text); button.clicked.connect(slot); bar.addWidget(button)
+        super().__init__(parent); self.setWindowTitle("Usuários e Permissões"); self.resize(820,500); root=QVBoxLayout(self); self.table=QTableWidget(0,7); self.table.setHorizontalHeaderLabels(["Nome","Username","E-mail","Papel","Status","Último login","Entrada"]); self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch); root.addWidget(self.table); bar=QGridLayout()
+        for index,(text,slot) in enumerate((("Adicionar existente",self.add_requested.emit),("Criar usuário",self.create_requested.emit),("Alterar papel",lambda:self._emit(self.role_requested)),("Desativar",lambda:self._emit(self.deactivate_requested)),("Reativar",lambda:self._emit(self.reactivate_requested)),("Remover",lambda:self._emit(self.remove_requested)),("Transferir propriedade",lambda:self._emit(self.transfer_requested)))): button=QPushButton(tr(text)); button.clicked.connect(slot); bar.addWidget(button,index//4,index%4)
         root.addLayout(bar)
     def set_members(self,items):
         self.table.setRowCount(0)

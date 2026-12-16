@@ -1,3 +1,4 @@
+from app.database.migrations import CURRENT_SCHEMA_VERSION
 import hashlib
 import os
 import secrets

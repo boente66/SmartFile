@@ -1,0 +1,2 @@
+QWidget#workspace, QDialog#settingsCenter, QWidget#registrationContent { background: #ffffff; }
+QListWidget#settingsCategories { background: #f8fbf9; }

@@ -19,7 +19,7 @@ class MemberService:
         return [(membership,self.users.find_by_id(membership.user_id)) for membership in self.members.find_by_organization(organization_id)]
 
     def add_existing(self,organization_id,login,role="VIEWER"):
-        self._require(organization_id,"member.add"); self._role(role)
+        self._require(organization_id,"member.add"); self._role_for_add(organization_id, role)
         user=self.users.find_by_login(login.strip())
         if not user: raise MembershipError("Usuário local não encontrado.")
         existing=self.members.find(organization_id,user.id)
@@ -32,7 +32,7 @@ class MemberService:
         return result
 
     def create_user(self,organization_id,display_name,username,password,email=None,role="VIEWER"):
-        self._require(organization_id,"member.create_user"); self._role(role)
+        self._require(organization_id,"member.create_user"); self._role_for_add(organization_id, role)
         if self.users.find_by_username(username.strip()): raise MembershipError("Nome de usuário já cadastrado.")
         if email and self.users.find_by_email(email.strip().lower()): raise MembershipError("E-mail já cadastrado.")
         if len(password)<8: raise MembershipError("A senha temporária deve possuir pelo menos 8 caracteres.")
@@ -54,17 +54,21 @@ class MemberService:
 
     def deactivate(self,organization_id,user_id):
         self._require(organization_id,"member.deactivate"); membership=self._member(organization_id,user_id)
+        actor=self._member(organization_id,self.context.current_user.id)
+        if actor.role == "ADMIN" and membership.role in {"OWNER", "ADMIN"}:
+            raise MembershipError("ADMIN não pode desativar OWNER ou outro ADMIN.")
         if membership.role=="OWNER" and self.members.count_active_owners(organization_id)<=1: raise LastOwnerError("O último OWNER não pode ser desativado.")
         membership.status="INACTIVE"; membership.deactivated_at=membership.updated_at=self._now(); self.members.update(membership); self._audit("MEMBER_DEACTIVATED",organization_id,user_id,"Vínculo desativado"); self._refresh()
 
     def reactivate(self,organization_id,user_id):
         self._require(organization_id,"member.add"); membership=self.members.find(organization_id,user_id)
         if not membership or membership.status=="ACTIVE": raise MembershipError("Vínculo inativo não encontrado.")
+        self._role_for_add(organization_id, membership.role)
         membership.status="ACTIVE"; membership.deactivated_at=None; membership.updated_at=self._now(); self.members.update(membership); self._audit("MEMBER_REACTIVATED",organization_id,user_id,"Vínculo reativado"); return membership
 
     def remove(self,organization_id,user_id):
         self._require(organization_id,"member.remove"); membership=self._member(organization_id,user_id); actor=self._member(organization_id,self.context.current_user.id)
-        if actor.role=="ADMIN" and membership.role=="OWNER": raise MembershipError("ADMIN não pode remover OWNER.")
+        if actor.role=="ADMIN" and membership.role in {"OWNER", "ADMIN"}: raise MembershipError("ADMIN não pode remover OWNER ou outro ADMIN.")
         if membership.role=="OWNER" and self.members.count_active_owners(organization_id)<=1: raise LastOwnerError("O último OWNER não pode sair ou ser removido.")
         membership.status="REMOVED"; membership.deactivated_at=membership.updated_at=self._now(); self.members.update(membership); self._audit("MEMBER_REMOVED",organization_id,user_id,"Membro removido"); self._refresh()
 
@@ -94,6 +98,11 @@ class MemberService:
         return member
     def _role(self,role):
         if role not in self.ROLES: raise MembershipError("Papel inválido.")
+    def _role_for_add(self, organization_id, role):
+        self._role(role)
+        actor = self._member(organization_id, self.context.current_user.id)
+        if role == "OWNER" or (actor.role == "ADMIN" and role == "ADMIN"):
+            raise MembershipError("Não é permitido atribuir esse papel por esta operação.")
     def _audit(self,action,organization_id,target_id,description): self.audit.record(action,user_id=self.context.current_user.id,organization_id=organization_id,target_type="user",target_id=target_id,description=description)
     def _refresh(self): self.context.memberships=self.members.find_by_user(self.context.current_user.id); self.context._refresh_permissions()
     @staticmethod

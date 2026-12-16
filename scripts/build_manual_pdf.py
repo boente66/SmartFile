@@ -31,7 +31,7 @@ def _manual_image(line: str, source: Path = SOURCE):
     if not path.is_file():
         return None
     picture = Image(str(path))
-    max_width, max_height = 174 * mm, 105 * mm
+    max_width, max_height = 150 * mm, 105 * mm
     scale = min(max_width / picture.imageWidth, max_height / picture.imageHeight, 1)
     picture.drawWidth = picture.imageWidth * scale
     picture.drawHeight = picture.imageHeight * scale
@@ -53,7 +53,10 @@ def build(source: Path = SOURCE, output: Path = OUTPUT) -> None:
     styles["Title"].textColor = colors.HexColor("#15803d")
     styles["Heading1"].textColor = colors.HexColor("#0f172a")
     styles["Heading2"].textColor = colors.HexColor("#166534")
+    styles["BodyText"].fontSize = 12
+    styles["BodyText"].leading = 18
     story = []
+    figure_number = 0
     in_code = False
     code_lines: list[str] = []
     for raw in source.read_text(encoding="utf-8").splitlines():
@@ -70,9 +73,11 @@ def build(source: Path = SOURCE, output: Path = OUTPUT) -> None:
         manual_image = _manual_image(line, source)
         if manual_image is not None:
             picture, alt = manual_image
+            figure_number += 1
             story.append(CondPageBreak(picture.drawHeight + 12 * mm))
+            story.append(Paragraph(f"Figura {figure_number} — {escape(alt)}", styles["ManualCaption"]))
             story.append(picture)
-            story.append(Paragraph(f"<i>{escape(alt)}</i>", styles["ManualCaption"]))
+            story.append(Paragraph("Fonte: interface SmartFile; dados de demonstração.", styles["ManualCaption"]))
             story.append(Spacer(1, 4 * mm))
         elif not line:
             story.append(Spacer(1, 2.5 * mm))
@@ -88,12 +93,18 @@ def build(source: Path = SOURCE, output: Path = OUTPUT) -> None:
             text = escape(line).replace("**", "").replace("`", "")
             story.append(Paragraph(text, styles["BodyText"]))
     document = SimpleDocTemplate(
-        str(output), pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
-        topMargin=16 * mm, bottomMargin=16 * mm,
+        str(output), pagesize=A4, rightMargin=20 * mm, leftMargin=30 * mm,
+        topMargin=30 * mm, bottomMargin=20 * mm,
         title=source.read_text(encoding="utf-8").splitlines()[0].lstrip("# "), author="SmartFile",
         pageCompression=1,
     )
-    document.build(story)
+    def page_number(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 9)
+        canvas.drawRightString(A4[0] - 20 * mm, A4[1] - 15 * mm, str(doc.page))
+        canvas.restoreState()
+
+    document.build(story, onFirstPage=page_number, onLaterPages=page_number)
 
 
 if __name__ == "__main__":

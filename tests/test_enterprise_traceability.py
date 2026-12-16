@@ -1,3 +1,4 @@
+from app.database.migrations import CURRENT_SCHEMA_VERSION
 import base64
 from dataclasses import asdict, replace
 from io import BytesIO

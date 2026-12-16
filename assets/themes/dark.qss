@@ -1,0 +1,9 @@
+QWidget#workspace, QDialog#settingsCenter, QWidget#registrationContent, QWidget#authWindow { background: #18231e; color: #e8f1eb; }
+QDialog#settingsCenter QLabel, QWidget#registrationContent QLabel { color: #e8f1eb; }
+QListWidget#settingsCategories, QDialog#settingsCenter QScrollArea,
+QDialog#settingsCenter QScrollArea > QWidget > QWidget { background: #26362e; color: #eef6f0; border-color: #466353; }
+QListWidget#settingsCategories::item { color: #e8f1eb; }
+QListWidget#settingsCategories::item:selected { background: #28663e; color: #ffffff; }
+QDialog#settingsCenter QLabel#settingsAccountCaption { color: #bdd1c3; }
+QDialog#settingsCenter QLabel#settingsAccountValue { color: #f0f7f2; }
+QDialog#settingsCenter QComboBox { background: #26362e; color: #ffffff; border: 1px solid #63816b; }
