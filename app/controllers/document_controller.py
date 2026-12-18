@@ -250,6 +250,8 @@ class DocumentController:
         worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Importação", message) if current() else None)
         worker.finished.connect(lambda w=worker:self._cleanup_import(w))
         worker.finished.connect(worker.deleteLater)
+        self.view.btn_import.setEnabled(False)
+        worker.start()
 
     def on_import_document_by_code(self):
         if self._import_worker is not None:
@@ -316,12 +318,11 @@ class DocumentController:
             ).exec()
         except Exception as exc:
             QMessageBox.warning(self.view, "SmartFile Studio", str(exc))
-        self.view.btn_import.setEnabled(False)
-        worker.start()
 
     def _cleanup_import(self, worker):
         if self._import_worker is worker:
             self._import_worker = None
+            self.view.btn_import.setEnabled(True)
             self.view.apply_cloud_permissions(self.session_context)
 
     def on_search_documents(self, term: str):

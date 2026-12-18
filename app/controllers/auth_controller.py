@@ -15,6 +15,8 @@ from app.views.main_view import MainView
 from app.views.password_recovery_dialog import PasswordRecoveryDialog
 from app.views.recovery_codes_dialog import RecoveryCodesDialog
 from app.ui.theme_manager import ThemeManager
+from app.services.user_preferences_service import UserPreferencesService
+from app.i18n.translator import language_manager
 
 
 class AuthController:
@@ -134,6 +136,8 @@ class AuthController:
     def _open_application(self):
         if not self.session_context.is_authenticated(): raise RuntimeError("MainView exige sessão autenticada.")
         self.theme_manager.load_for_user(self.session_context.current_user.id)
+        preferences = UserPreferencesService(self.database, self.session_context)
+        language_manager().set_language(preferences.language())
         self.auth_view.hide(); self.main_view=MainView(); self.app_controller=AppController(self.main_view,self.session_context,self.database); self.app_controller.start()
         self.app_controller.theme_manager = self.theme_manager
         self.account_controller=AccountController(self.main_view,self.service,self.app_controller,self.logout); self.main_view.show()

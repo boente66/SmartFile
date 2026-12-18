@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import fitz
 from PIL import Image
 from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QPushButton
 from pypdf import PdfReader
 
 from app.controllers.capture_pdf_controller import CapturePdfController
@@ -157,7 +157,8 @@ def test_import_image_open_and_add_pdf_then_extract(tmp_path: Path):
 
 def test_capture_view_exposes_single_workspace_actions_and_drag_state():
     application = app(); view = CapturePdfView()
-    assert view.btn_scan.text() == "Iniciar Digitalização"
+    assert view.btn_scan is view.btn_scan_top
+    assert view.btn_scan.text() == "Digitalizar"
     assert view.btn_ged.text() == "Adicionar"
     requested = []
     view.add_to_ged_by_code_requested.connect(lambda: requested.append(True))
@@ -167,6 +168,28 @@ def test_capture_view_exposes_single_workspace_actions_and_drag_state():
     assert requested == [True]
     assert not view.crop_preview.isChecked()
     assert view.scan_panel.isHidden()
+
+
+def test_advanced_toggle_reveals_all_scanner_settings_without_duplicate_scan_action():
+    application = app()
+    view = CapturePdfView()
+    view.profile_combo.setCurrentIndex(2)
+    view.dpi_combo.setCurrentIndex(2)
+    view.output_combo.setCurrentIndex(1)
+
+    view.btn_advanced.click()
+
+    assert not view.scan_panel.isHidden()
+    assert view.profile_combo.currentData() == "bw"
+    assert view.dpi_combo.currentData() == 600
+    assert view.output_combo.currentData() == "DETECTED"
+    assert view.btn_scan is view.btn_scan_top
+    assert not [button for button in view.findChildren(QPushButton)
+                if button.text() == "Iniciar Digitalização"]
+
+    view.btn_advanced.click()
+    assert view.scan_panel.isHidden()
+    assert view.dpi_combo.currentData() == 600
     view.btn_advanced.setChecked(True)
     assert not view.scan_panel.isHidden()
     view.btn_advanced.setChecked(False)

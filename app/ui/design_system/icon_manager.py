@@ -31,7 +31,10 @@ class _ThemedIconEngine(QIconEngine):
         painter.drawPixmap(rect, pixmap)
 
     def pixmap(self, size: QSize, mode, state) -> QPixmap:
-        return self.manager.render(self.name, size, self.explicit_color)
+        color = self.explicit_color
+        if color is None and mode == QIcon.Mode.Disabled:
+            color = self.manager.color_for("icon_muted")
+        return self.manager.render(self.name, size, color)
 
 
 class IconManager:
@@ -86,7 +89,7 @@ class IconManager:
         else:
             app = self.application or QApplication.instance()
             mode = app.property("smartfileTheme") if app else "dark"
-            mode = mode if mode in {"light", "dark"} else "dark"
+            mode = mode if mode in {"light", "dark", "smartfile"} else "dark"
             from app.ui.theme_manager import ThemeManager
             tokens = ThemeManager.tokens_for(mode, "blue")
         return tokens.get(role, tokens["text"])

@@ -16,6 +16,12 @@ class ThemeManager(QObject):
     changed = pyqtSignal(str, str)
     ACCENTS = {"blue": "#2563eb", "green": "#159447", "violet": "#7c3aed"}
     TOKENS = {
+        "smartfile": {
+            "window": "#0d1724", "surface": "#132337", "surface_alt": "#192b40",
+            "input": "#0d1928", "text": "#e8f0fa", "muted": "#a3b6ce",
+            "border": "#2b3f57", "hover": "#203650", "selection": "#244a79",
+            "selection_text": "#ffffff",
+        },
         "light": {
             "window": "#f4f7fb", "surface": "#ffffff", "surface_alt": "#edf2f8",
             "input": "#ffffff", "text": "#172033", "muted": "#5d6b7e",
@@ -78,6 +84,10 @@ class ThemeManager(QObject):
         return {
             **base,
             "accent": cls.ACCENTS[accent],
+            "syntax_number": "#f0bd72" if theme in {"dark", "smartfile"} else "#8b4800",
+            "syntax_literal": "#c3a6ff" if theme in {"dark", "smartfile"} else "#7c3aed",
+            "syntax_string": "#9bd6aa" if theme in {"dark", "smartfile"} else "#17632d",
+            "syntax_key": "#68d8f3" if theme in {"dark", "smartfile"} else "#15548e",
             "icon": base["text"],
             "icon_muted": base["muted"],
             "button": "#263445" if light else base["surface"],
@@ -153,7 +163,7 @@ class ThemeManager(QObject):
     @classmethod
     def _documents_stylesheet(cls, theme: str) -> str:
         """Keep the document browser surfaces coherent in both appearance modes."""
-        if theme == "dark":
+        if theme in {"dark", "smartfile"}:
             window, surface, alt = "#1d1d1d", "#202020", "#292929"
             border, text, muted, input = "#363636", "#e6e6e6", "#b7b7b7", "#292929"
             hover, selected = "#343434", "#244a66"
@@ -228,7 +238,7 @@ class ThemeManager(QObject):
     @classmethod
     def _capture_pdf_stylesheet(cls, theme: str, accent: str) -> str:
         """Theme the capture workspace without changing its scanner/PDF controls."""
-        if theme == "dark":
+        if theme in {"dark", "smartfile"}:
             window, surface, panel = "#0c1219", "#111923", "#151e29"
             preview, field = "#101820", "#151f2a"
             border, text, muted = "#2b3745", "#e5edf5", "#a9b6c5"
@@ -309,7 +319,7 @@ class ThemeManager(QObject):
     @classmethod
     def _studio_stylesheet(cls, theme: str, accent: str) -> str:
         """Style the document-pattern workbench in both reference appearances."""
-        if theme == "dark":
+        if theme in {"dark", "smartfile"}:
             window, surface, panel = "#08121e", "#0f1a28", "#111c2b"
             editor, input_bg = "#07121e", "#152234"
             border, text, muted = "#25364a", "#eaf0f8", "#a3b3c8"
@@ -348,7 +358,7 @@ class ThemeManager(QObject):
                 border: 1px solid {border}; }}
             QLabel#studioEditorFileTab {{ background: {panel}; color: {text};
                 border-bottom: 1px solid {border}; padding: 9px 12px; }}
-            QTextEdit#studioJsonEditor {{ background: {editor}; color: {text};
+            QTextEdit#studioJsonEditor, QPlainTextEdit#studioJsonEditor {{ background: {editor}; color: {text};
                 selection-background-color: {selected}; border: none;
                 font-family: Consolas, 'DejaVu Sans Mono', monospace;
                 font-size: 13px; padding: 10px; }}
@@ -411,6 +421,8 @@ class ThemeManager(QObject):
         cls, value: str, prop: str, selector: str, mode: str,
         transparent_button: bool = False,
     ) -> str:
+        if mode == "smartfile":
+            mode = "dark"
         value = value.lower()
         if not re.fullmatch(r"#[0-9a-f]{6}", value):
             return value

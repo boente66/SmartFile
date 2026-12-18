@@ -43,7 +43,7 @@ def test_appearance_page_has_clickable_theme_previews():
     view = SettingsCenter(context('INDIVIDUAL', {'*'}),
                           OrganizationFeatureCatalog().for_profile('PERSONAL'), {})
     view.show(); app.processEvents()
-    assert set(view.theme_preview_cards) == {'system', 'light', 'dark'}
+    assert set(view.theme_preview_cards) == {'system', 'smartfile', 'light', 'dark'}
     card = view.theme_preview_cards['dark']
     QTest.mouseClick(card, Qt.MouseButton.LeftButton)
     assert view.theme_combo.currentData() == 'dark'
