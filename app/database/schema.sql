@@ -849,6 +849,20 @@ CREATE TABLE IF NOT EXISTS document_patterns (
     published_by INTEGER, published_at TEXT NOT NULL,
     UNIQUE(organization_id,pattern_key,version)
 );
+CREATE TABLE IF NOT EXISTS document_pattern_bindings (
+    pattern_id INTEGER PRIMARY KEY,
+    organization_id INTEGER NOT NULL,
+    bindings_json TEXT NOT NULL,
+    FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_document_pattern_bindings_org
+    ON document_pattern_bindings(organization_id, pattern_id);
+CREATE TRIGGER IF NOT EXISTS document_pattern_bindings_no_update
+    BEFORE UPDATE ON document_pattern_bindings
+    BEGIN SELECT RAISE(ABORT, 'Published pattern bindings are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS document_pattern_bindings_no_delete
+    BEFORE DELETE ON document_pattern_bindings
+    BEGIN SELECT RAISE(ABORT, 'Published pattern bindings cannot be deleted'); END;
 CREATE INDEX IF NOT EXISTS idx_document_patterns_active
     ON document_patterns(organization_id,status,pattern_key);
 CREATE TABLE IF NOT EXISTS document_classifications (
@@ -883,7 +897,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     language TEXT NOT NULL DEFAULT 'pt_BR'
         CHECK (language IN ('pt_BR', 'en', 'es')),
     theme TEXT NOT NULL DEFAULT 'system'
-        CHECK (theme IN ('system', 'light', 'dark')),
+        CHECK (theme IN ('system', 'smartfile', 'light', 'dark')),
     accent_color TEXT NOT NULL DEFAULT 'blue'
         CHECK (accent_color IN ('blue', 'green', 'violet'))
 );

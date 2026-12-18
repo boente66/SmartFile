@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 33
+CURRENT_SCHEMA_VERSION = 35
 GIB = 1024 ** 3
 
 
@@ -1762,6 +1762,46 @@ def _upgrade_document_patterns_v32(connection):
       BEGIN SELECT RAISE(ABORT,'Document classification snapshots cannot be deleted'); END;
     ''')
 
+def _upgrade_document_pattern_bindings_v34(connection):
+    """Persist routing bindings for the original typed pattern contract."""
+    connection.executescript('''
+    CREATE TABLE IF NOT EXISTS document_pattern_bindings (
+      pattern_id INTEGER PRIMARY KEY,
+      organization_id INTEGER NOT NULL,
+      bindings_json TEXT NOT NULL,
+      FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT);
+    CREATE INDEX IF NOT EXISTS idx_document_pattern_bindings_org
+      ON document_pattern_bindings(organization_id,pattern_id);
+    CREATE TRIGGER IF NOT EXISTS document_pattern_bindings_no_update
+      BEFORE UPDATE ON document_pattern_bindings
+      BEGIN SELECT RAISE(ABORT,'Published pattern bindings are immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS document_pattern_bindings_no_delete
+      BEFORE DELETE ON document_pattern_bindings
+      BEGIN SELECT RAISE(ABORT,'Published pattern bindings cannot be deleted'); END;
+    ''')
+
+def _upgrade_theme_choices_v35(connection):
+    """Extend theme choices while preserving every existing preference row."""
+    # Some supported v33 databases were created before preferences existed.
+    # Create the v33 table first so this additive theme migration can preserve
+    # the same upgrade path for both complete and minimal legacy databases.
+    has_preferences = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_preferences'"
+    ).fetchone()
+    if not has_preferences:
+        _upgrade_user_preferences_v33(connection)
+    connection.executescript('''
+    CREATE TABLE IF NOT EXISTS user_preferences_smartfile (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      language TEXT NOT NULL DEFAULT 'pt_BR' CHECK(language IN ('pt_BR','en','es')),
+      theme TEXT NOT NULL DEFAULT 'system' CHECK(theme IN ('system','smartfile','light','dark')),
+      accent_color TEXT NOT NULL DEFAULT 'blue' CHECK(accent_color IN ('blue','green','violet')));
+    INSERT OR IGNORE INTO user_preferences_smartfile(user_id,language,theme,accent_color)
+      SELECT user_id,language,theme,accent_color FROM user_preferences;
+    DROP TABLE user_preferences;
+    ALTER TABLE user_preferences_smartfile RENAME TO user_preferences;
+    ''')
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1832,6 +1872,10 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 _upgrade_document_patterns_v32(connection)
             if current < 33:
                 _upgrade_user_preferences_v33(connection)
+            if current < 34:
+                _upgrade_document_pattern_bindings_v34(connection)
+            if current < 35:
+                _upgrade_theme_choices_v35(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

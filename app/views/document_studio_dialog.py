@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 
-from PyQt6.QtCore import QRegularExpression, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QGuiApplication, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.ui.icon_provider import IconProvider
+from app.views.studio_components import BindingDialog, EMPTY_BINDING, JsonEditor
 
 
 class DocumentStudioDialog(QDialog):
@@ -99,6 +100,8 @@ class DocumentStudioDialog(QDialog):
         self.draft_revision = None
         self._validated_signature = None
         self.folder_names = {}
+        self.bindings = {}
+        self.selected_folder_id = None
         self._language = self._load_language()
         self.setWindowTitle(self._t("title"))
         self.setObjectName("documentStudio")
@@ -170,6 +173,10 @@ class DocumentStudioDialog(QDialog):
         left_layout.addWidget(QLabel(self._t("organization"))); left_layout.addWidget(self.organization)
         self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
         left_layout.addWidget(self.tree, 1)
+        self.configure_indexes_button = QPushButton("Editar índices da pasta")
+        self.configure_indexes_button.setObjectName("studioConfigureIndexes")
+        self.configure_indexes_button.setEnabled(False)
+        left_layout.addWidget(self.configure_indexes_button)
         self.new_draft_button = QPushButton(self._t("new")); self.new_draft_button.setObjectName("studioNewDraft")
         left_layout.addWidget(self.new_draft_button)
         columns.addWidget(left)
@@ -183,9 +190,8 @@ class DocumentStudioDialog(QDialog):
         center_layout.addWidget(QLabel(self._t("name"))); center_layout.addWidget(self.pattern_key)
         self.editor_tabs = QTabWidget()
         self.editor_tabs.tabBar().setObjectName("studioEditorTabs")
-        self.definition = QTextEdit(); self.definition.setObjectName("studioJsonEditor")
-        self.json_highlighter = _JsonHighlighter(self.definition.document())
-        self.definition.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.definition = JsonEditor(); self.definition.setObjectName("studioJsonEditor")
+        self.json_highlighter = self.definition.highlighter
         self.definition.setPlaceholderText(self._t("draft_placeholder"))
         self.editor_tabs.addTab(self.definition, self._t("json"))
         preview_page = QWidget(); preview_layout = QVBoxLayout(preview_page)
@@ -238,6 +244,7 @@ class DocumentStudioDialog(QDialog):
         self.organization.currentIndexChanged.connect(self._organization_changed)
         self.tree.left_item_clicked.connect(self._tree_item_clicked)
         self.new_draft_button.clicked.connect(self._new_draft)
+        self.configure_indexes_button.clicked.connect(self._configure_folder_binding)
         self.definition.textChanged.connect(self._refresh_preview)
         self.definition.textChanged.connect(self._invalidate_validation)
         self.pattern_key.textChanged.connect(self._invalidate_validation)
@@ -298,11 +305,11 @@ class DocumentStudioDialog(QDialog):
         self.organization_id = organization_id
         self._invalidate_validation()
         self.draft_id = self.draft_revision = None
+        self._new_draft()
         self.editor_file_tab.setText("◇  untitled.json")
         self._populate_tree()
         self._refresh_published()
         self._refresh_history()
-        self._new_draft()
 
     def _populate_tree(self):
         self.tree.clear(); self.folder_names.clear()
@@ -319,7 +326,10 @@ class DocumentStudioDialog(QDialog):
             if parent_id in ancestors:
                 return
             for folder in sorted(by_parent.get(parent_id, []), key=lambda item: item.name.casefold()):
-                node = QTreeWidgetItem([folder.name]); node.setIcon(0, IconProvider.icon("folder"))
+                binding = self.bindings.get(str(folder.id), EMPTY_BINDING)
+                suffix = "  ·  Destino" if binding.get("destination") else (
+                    "  ·  Índices" if binding.get("indexes") else "")
+                node = QTreeWidgetItem([folder.name + suffix]); node.setIcon(0, IconProvider.icon("folder"))
                 node.setData(0, self.FOLDER_ROLE, folder.id); parent_item.addChild(node)
                 add_children(node, folder.id, ancestors + (parent_id,))
         add_children(folders_root, None)
@@ -340,20 +350,42 @@ class DocumentStudioDialog(QDialog):
             self._load_draft(int(draft_id))
 
     def _bind_folder(self, folder_id):
+        self.selected_folder_id = folder_id
+        self.configure_indexes_button.setEnabled(True)
+        binding = self.bindings.get(str(folder_id), EMPTY_BINDING)
+        role = "destino" if binding.get("destination") else (
+            "índices próprios" if binding.get("indexes") else "sem vínculo")
+        self.destination_label.setText(
+            f"Pasta selecionada: {self.folder_names[folder_id]} (ID: {folder_id}) · {role}")
+        self.status.setText(self.destination_label.text())
+
+    def _configure_folder_binding(self):
+        if self.selected_folder_id is None:
+            return
         try:
-            definition = self._definition_from_editor(allow_invalid=True)
-            definition["folder_id"] = folder_id
-            self.definition.setPlainText(json.dumps(definition, ensure_ascii=False, indent=2))
-            self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
-            self.status.setText(self.destination_label.text())
+            dialog = BindingDialog(
+                self.bindings.get(str(self.selected_folder_id), EMPTY_BINDING), self)
+            if not dialog.exec():
+                return
+            self.bindings[str(self.selected_folder_id)] = dialog.binding
+            self._populate_tree()
+            self._invalidate_validation()
+            self._bind_folder(self.selected_folder_id)
         except Exception as exc:
             self._set_status(str(exc), error=True)
 
     def _new_draft(self):
         self.draft_id = self.draft_revision = None
         self._invalidate_validation()
+        self.bindings = {}
+        self.selected_folder_id = None
+        self.configure_indexes_button.setEnabled(False)
         self.pattern_key.clear()
-        self.definition.setPlainText('{\n  "folder_id": null,\n  "fields": [],\n  "indices": []\n}')
+        self.definition.setPlainText(json.dumps({
+            "name": "Novo padrão", "version": 1, "separator": "_",
+            "fields": [{"name": "codigo", "type": "string"}],
+            "classification": ["codigo"], "validation": [],
+        }, ensure_ascii=False, indent=2))
         self.code.clear(); self.result_fields.setRowCount(0)
         self.destination_label.setText(self._t("unbound")); self.test_result.setText(self._t("choose_draft"))
         self.result_destination.clear(); self.result_indices.clear(); self.status.clear()
@@ -362,6 +394,8 @@ class DocumentStudioDialog(QDialog):
         try:
             draft = self.pattern_service.get_draft(self.organization_id, draft_id)
             self.draft_id, self.draft_revision = draft["id"], draft["revision"]
+            self.bindings = draft.get("bindings", {})
+            self.selected_folder_id = None
             self.pattern_key.setText(draft["name"])
             self.editor_file_tab.setText(f"◇  {draft['name']}.json")
             self.definition.setPlainText(json.dumps(draft["definition"], ensure_ascii=False, indent=2))
@@ -369,7 +403,13 @@ class DocumentStudioDialog(QDialog):
             if folder_id in self.folder_names:
                 self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
             else:
-                self.destination_label.setText(self._t("unbound"))
+                destination_count = sum(bool(binding.get("destination"))
+                                        for binding in self.bindings.values())
+                self.destination_label.setText(
+                    f"{destination_count} destino(s) configurado(s)" if destination_count
+                    else self._t("unbound"))
+            self.configure_indexes_button.setEnabled(False)
+            self._populate_tree()
             self.status.clear()
         except Exception as exc:
             self._set_status(str(exc), error=True)
@@ -391,7 +431,9 @@ class DocumentStudioDialog(QDialog):
             fields = definition.get("fields", [])
             self.definition_preview.setRowCount(len(fields))
             for row, field in enumerate(fields):
-                for column, value in enumerate((field.get("key", ""), field.get("label", ""), field.get("type", ""))):
+                for column, value in enumerate((field.get("key", field.get("name", "")),
+                                                field.get("label", field.get("name", "")),
+                                                field.get("type", ""))):
                     self.definition_preview.setItem(row, column, QTableWidgetItem(str(value)))
             folder_id = definition.get("folder_id")
             if folder_id in self.folder_names:
@@ -404,7 +446,7 @@ class DocumentStudioDialog(QDialog):
             definition = self._definition_from_editor()
             result = self.pattern_service.save_draft(
                 self.organization_id, self.pattern_key.text().strip(), definition,
-                {"folder_id": definition.get("folder_id")}, draft_id=self.draft_id,
+                self.bindings, draft_id=self.draft_id,
                 expected_revision=self.draft_revision)
             self.draft_id, self.draft_revision = result["id"], result["revision"]
             self._populate_tree(); self._set_status(self._t("saved", revision=result["revision"]))
@@ -415,7 +457,8 @@ class DocumentStudioDialog(QDialog):
         self._invalidate_validation()
         try:
             definition = self._definition_from_editor()
-            result = self.pattern_service.validate_draft(self.organization_id, self.pattern_key.text().strip(), definition)
+            result = self.pattern_service.validate_draft(
+                self.organization_id, self.pattern_key.text().strip(), definition, self.bindings)
             self._validated_signature = self._current_signature(definition)
             self.publish_button.setEnabled(True)
             self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
@@ -426,16 +469,21 @@ class DocumentStudioDialog(QDialog):
         try:
             result = self.pattern_service.preview_draft(
                 self.organization_id, self.pattern_key.text().strip(),
-                self._definition_from_editor(), self.code.text().strip())
+                self._definition_from_editor(), self.code.text().strip(), self.bindings)
             self.test_result.setText(self._t("success")); self.test_result.setProperty("validationState", "valid")
             self.result_fields.setRowCount(len(result["fields"]))
             for row, field in enumerate(result["fields"]):
                 self.result_fields.setItem(row, 0, QTableWidgetItem(field["label"]))
                 self.result_fields.setItem(row, 1, QTableWidgetItem(str(field["value"])))
             self.result_destination.setText(f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})")
-            own = [key for key, origin in result["index_origins"].items() if origin == "DOCUMENT_CODE"]
-            inherited = [key for key, origin in result["index_origins"].items() if origin == "INHERITED"]
-            self.result_indices.setText(f"{self._t('indices')}: {', '.join(own + inherited) or '—'}")
+            origin_labels = {
+                key: self.folder_names.get(int(origin), origin)
+                if str(origin).isdigit() else origin
+                for key, origin in result["index_origins"].items()
+            }
+            rendered = [f"{key}={value} · {origin_labels.get(key, '—')}"
+                        for key, value in result["indices"].items()]
+            self.result_indices.setText(f"{self._t('indices')}: {', '.join(rendered) or '—'}")
         except Exception as exc:
             self.test_result.setText(f"{self._t('invalid')}: {exc}"); self.test_result.setProperty("validationState", "invalid")
             self.result_fields.setRowCount(0); self.result_destination.clear(); self.result_indices.clear()
@@ -446,7 +494,9 @@ class DocumentStudioDialog(QDialog):
             definition = self._definition_from_editor()
             if self._validated_signature != self._current_signature(definition):
                 raise ValueError(self._t("validate_before_publish"))
-            result = self.pattern_service.publish(self.organization_id, self.pattern_key.text().strip(), definition)
+            result = self.pattern_service.publish(
+                self.organization_id, self.pattern_key.text().strip(), definition,
+                bindings=self.bindings)
             self._invalidate_validation()
             self._set_status(self._t("published_ok", version=result["version"]))
             self._refresh_published(); self._refresh_history()
@@ -516,7 +566,8 @@ class DocumentStudioDialog(QDialog):
 
     def _current_signature(self, definition):
         canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        return self.organization_id, self.pattern_key.text().strip(), canonical
+        bindings = json.dumps(self.bindings, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return self.organization_id, self.pattern_key.text().strip(), canonical, bindings
 
     def _invalidate_validation(self, *_):
         self._validated_signature = None
@@ -533,47 +584,3 @@ class _StudioTree(QTreeWidget):
             item = self.itemAt(event.position().toPoint())
             if item is not None:
                 self.left_item_clicked.emit(item, self.indexAt(event.position().toPoint()).column())
-
-
-class _JsonHighlighter(QSyntaxHighlighter):
-    """Add readable JSON token colors without changing the editable document."""
-
-    def __init__(self, document):
-        super().__init__(document)
-        self.theme_manager = IconProvider.manager().theme_manager
-        if self.theme_manager is not None:
-            self.theme_manager.changed.connect(self._theme_changed)
-        self._refresh_rules()
-
-    def _theme_changed(self, *_):
-        self._refresh_rules()
-        self.rehighlight()
-
-    def _refresh_rules(self):
-        theme = self.theme_manager.effective_theme() if self.theme_manager else "light"
-        colors = ({"number": "#8de08a", "literal": "#c3a6ff", "string": "#f2a75a", "key": "#68d8f3"}
-                  if theme == "dark" else
-                  {"number": "#15803d", "literal": "#7c3aed", "string": "#c2410c", "key": "#0875c9"})
-        self.rules = []
-        self._add_rule(r'(?<![\w.])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?', colors["number"])
-        self._add_rule(r'\b(?:true|false|null)\b', colors["literal"], bold=True)
-        self._add_rule(r'"(?:\\.|[^"\\])*"', colors["string"])
-        self._add_rule(r'"(?:\\.|[^"\\])*"(?=\s*:)', colors["key"], bold=True)
-
-    def _add_rule(self, pattern, color, *, bold=False):
-        style = QTextCharFormat()
-        style.setForeground(QColor(color))
-        if bold:
-            style.setFontWeight(700)
-        self.rules.append((QRegularExpression(pattern), style))
-
-    def highlightBlock(self, text):
-        matches = []
-        for pattern, style in self.rules:
-            iterator = pattern.globalMatch(text)
-            while iterator.hasNext():
-                match = iterator.next()
-                matches.append((match.capturedStart(), match.capturedLength(), style))
-        # Later key/string rules cover digits embedded in quoted values.
-        for start, length, style in matches:
-            self.setFormat(start, length, style)

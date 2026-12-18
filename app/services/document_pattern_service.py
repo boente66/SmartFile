@@ -6,8 +6,10 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from app.services.audit_service import AuditService
+from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError
 
 
 class DocumentPatternService:
@@ -22,6 +24,125 @@ class DocumentPatternService:
     @staticmethod
     def _now():
         return datetime.now(timezone.utc).isoformat()
+
+    @staticmethod
+    def _engine_definition(definition, pattern_key, version=1):
+        """Adapt published beta.10 JSON to the original, canonical engine.
+
+        The persisted JSON is deliberately left untouched for immutable history
+        and rollback. Only interpretation uses this in-memory adapter.
+        """
+        if not isinstance(definition, dict):
+            raise ValueError("A definição do padrão deve ser um objeto JSON.")
+        if {"name", "version", "separator", "fields", "classification"} <= definition.keys():
+            source = definition
+        else:
+            fields = definition.get("fields")
+            if not isinstance(fields, list):
+                raise ValueError("O padrão deve declarar campos documentais.")
+            converted = []
+            date_roles = {}
+            for field in fields:
+                if not isinstance(field, dict):
+                    raise ValueError("Campo documental inválido.")
+                kind = field.get("type")
+                engine_kind = {"text": "string", "integer": "int", "enum": "string", "date": "date"}.get(kind)
+                if engine_kind is None:
+                    raise ValueError("Tipo de campo não suportado.")
+                item = {"name": field["key"], "type": engine_kind}
+                if kind == "date":
+                    item["format"] = "ddMMyyyy"
+                    if field.get("date_role"):
+                        date_roles[field["date_role"]] = field["key"]
+                if kind == "enum":
+                    item["allowed_values"] = field["values"]
+                if kind == "text":
+                    item["max_length"] = field.get("max_length", 120)
+                converted.append(item)
+            rules = []
+            if "admission" in date_roles and "termination" in date_roles:
+                rules.append({"left": date_roles["termination"], "operator": ">=",
+                              "right": date_roles["admission"],
+                              "message": "A data de demissão não pode ser anterior à data de admissão."})
+            source = {"name": str(pattern_key), "version": int(version), "separator": "_",
+                      "fields": converted, "classification": [field["name"] for field in converted]}
+            if rules:
+                source["validation"] = rules
+        return DocumentPattern(json.dumps(source, ensure_ascii=False, allow_nan=False))
+
+    @staticmethod
+    def _json_value(value):
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        if isinstance(value, Decimal):
+            return str(value)
+        return value
+
+    @classmethod
+    def _display_fields(cls, definition, values):
+        output, metadata = [], {}
+        for field in definition["fields"]:
+            key = field.get("key", field.get("name"))
+            raw = values[key]
+            metadata[key] = cls._json_value(raw)
+            shown = raw
+            if field.get("type") == "date" and isinstance(raw, (date, datetime)):
+                shown = raw.strftime("%d/%m/%Y")
+            elif field.get("type") == "enum":
+                shown = field.get("display_values", {}).get(str(raw), raw)
+            output.append({"key": key, "label": field.get("label", key), "value": shown})
+        return output, metadata
+
+    @staticmethod
+    def _uses_original_contract(definition):
+        return isinstance(definition, dict) and {
+            "name", "version", "separator", "fields", "classification"
+        } <= definition.keys()
+
+    def _binding_snapshot(self, organization_id, pattern, bindings):
+        """Validate editor bindings against real organization folders and freeze them."""
+        if not isinstance(bindings, dict) or len(bindings) > 10000:
+            raise ValueError("Configure índices e destinos nas pastas da organização.")
+        rows = self.database.fetch_all(
+            "SELECT id,parent_id FROM folders WHERE organization_id=? AND status='ACTIVE'",
+            (organization_id,),
+        )
+        known = {str(row["id"]): row for row in rows}
+        normalized = {}
+        for fid, config in bindings.items():
+            if (not isinstance(fid, str) or fid not in known or not isinstance(config, dict)
+                    or set(config) != {"indexes", "destination", "inherit"}
+                    or not isinstance(config["indexes"], dict)
+                    or len(config["indexes"]) > 64
+                    or any(not isinstance(key, str) or len(key) > 64
+                           or type(value) not in (str, int, bool)
+                           or (isinstance(value, str) and len(value) > 4096)
+                           or (type(value) is int and value.bit_length() > 220)
+                           for key, value in config["indexes"].items())
+                    or type(config["destination"]) is not bool
+                    or type(config["inherit"]) is not bool):
+                raise ValueError("Vínculo de pasta ausente ou fora desta organização.")
+            normalized[fid] = config
+        snapshot = []
+        for fid, row in known.items():
+            config = normalized.get(fid, {"indexes": {}, "destination": False, "inherit": True})
+            parent = str(row["parent_id"]) if row["parent_id"] is not None else None
+            snapshot.append(FolderBinding(fid, parent, config["indexes"],
+                                          config["destination"], config["inherit"]))
+        if len(json.dumps(bindings, ensure_ascii=False, allow_nan=False)) > 1024 * 1024:
+            raise ValueError("Configuração de vínculos acima do limite.")
+        pattern.resolve_bindings(snapshot)
+        return snapshot
+
+    @staticmethod
+    def _bindings_for(pattern_id, organization_id, database):
+        row = database.fetch_one(
+            "SELECT bindings_json FROM document_pattern_bindings WHERE pattern_id=? AND organization_id=?",
+            (pattern_id, organization_id),
+        )
+        if row is None:
+            raise ValueError("Vínculos publicados indisponíveis para este padrão.")
+        return [FolderBinding(**item) for item in json.loads(row["bindings_json"])]
 
     def _authorize(self, organization_id: int, *, publish=False):
         row = self.database.fetch_one("SELECT status FROM organizations WHERE id=?", (organization_id,))
@@ -46,6 +167,9 @@ class DocumentPatternService:
     def validate_definition(cls, definition):
         if not isinstance(definition, dict):
             raise ValueError("A definição do padrão deve ser um objeto JSON.")
+        if cls._uses_original_contract(definition):
+            DocumentPattern(json.dumps(definition, ensure_ascii=False, allow_nan=False))
+            return definition["fields"]
         fields = definition.get("fields")
         if not isinstance(fields, list) or not fields or len(fields) > 40:
             raise ValueError("O padrão deve declarar de 1 a 40 campos.")
@@ -90,6 +214,7 @@ class DocumentPatternService:
                     if current in seen:
                         raise ValueError("Ciclo detectado na herança de índices.")
                     seen.add(current); current = links[current]
+        cls._engine_definition(definition, "validation")
         return fields
 
     @staticmethod
@@ -108,15 +233,22 @@ class DocumentPatternService:
                 return False
         return True
 
-    def publish(self, organization_id: int, pattern_key: str, definition: dict):
+    def publish(self, organization_id: int, pattern_key: str, definition: dict,
+                *, bindings: dict | None = None):
         user_id = self._authorize(organization_id, publish=True)
         if not isinstance(pattern_key, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", pattern_key):
             raise ValueError("Identificador de padrão inválido.")
         fields = self.validate_definition(definition)
-        folder = self.database.fetch_one("SELECT id FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
-                                         (definition["folder_id"], organization_id))
-        if not folder:
-            raise ValueError("Pasta de destino indisponível.")
+        original_contract = self._uses_original_contract(definition)
+        frozen_bindings = None
+        if original_contract:
+            engine = DocumentPattern(json.dumps(definition, ensure_ascii=False, allow_nan=False))
+            frozen_bindings = self._binding_snapshot(organization_id, engine, bindings)
+        else:
+            folder = self.database.fetch_one("SELECT id FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
+                                             (definition["folder_id"], organization_id))
+            if not folder:
+                raise ValueError("Pasta de destino indisponível.")
         canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         now = self._now()
@@ -130,6 +262,11 @@ class DocumentPatternService:
             conn.execute("UPDATE document_patterns SET status='INACTIVE' WHERE organization_id=? AND pattern_key=? AND status='ACTIVE'", (organization_id, pattern_key))
             cursor = conn.execute("INSERT INTO document_patterns(organization_id,pattern_key,version,definition_json,definition_sha256,status,published_by,published_at) VALUES (?,?,?,?,?,'ACTIVE',?,?)", (organization_id,pattern_key,version,canonical,digest,user_id,now))
             pattern_id = cursor.lastrowid
+            if frozen_bindings is not None:
+                frozen = json.dumps([binding.__dict__ for binding in frozen_bindings],
+                                    ensure_ascii=False, sort_keys=True, allow_nan=False)
+                conn.execute("INSERT INTO document_pattern_bindings(pattern_id,organization_id,bindings_json) VALUES (?,?,?)",
+                             (pattern_id, organization_id, frozen))
             self.audit.record("DOCUMENT_PATTERN_PUBLISHED", organization_id=organization_id,
                               user_id=user_id, target_type="document_pattern", target_id=pattern_id,
                               details={"pattern_key":pattern_key,"version":version,"sha256":digest})
@@ -218,11 +355,19 @@ class DocumentPatternService:
             raise
         return {"id": draft_id, "name": name.strip(), "revision": revision, "updated_at": now}
 
-    def validate_draft(self, organization_id: int, pattern_key: str, definition: dict):
+    def validate_draft(self, organization_id: int, pattern_key: str, definition: dict,
+                       bindings: dict | None = None):
         self._authorize(organization_id, publish=True)
         fields = self.validate_definition(definition)
         if not isinstance(pattern_key, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", pattern_key):
             raise ValueError("Identificador de padrão inválido.")
+        if self._uses_original_contract(definition):
+            engine = DocumentPattern(json.dumps(definition, ensure_ascii=False, allow_nan=False))
+            resolved = engine.resolve_bindings(self._binding_snapshot(organization_id, engine, bindings))
+            if not resolved:
+                raise ValueError("Configure ao menos uma pasta como destino de classificação.")
+            return {"folder_id": None, "folder_name": f"{len(resolved)} destinos configurados",
+                    "fields": len(fields), "conflicts": 0, "destinations": len(resolved)}
         folder = self.database.fetch_one(
             "SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
             (definition["folder_id"], organization_id))
@@ -237,92 +382,53 @@ class DocumentPatternService:
         return {"folder_id": folder["id"], "folder_name": folder["name"],
                 "fields": len(fields), "conflicts": 0}
 
-    def preview_draft(self, organization_id: int, pattern_key: str, definition: dict, code: str):
+    def preview_draft(self, organization_id: int, pattern_key: str, definition: dict,
+                      code: str, bindings: dict | None = None):
         self._authorize(organization_id, publish=True)
         self.validate_definition(definition)
         if not isinstance(code, str) or not code or len(code) > 500:
             raise ValueError("Informe um código documental válido.")
         fields = definition["fields"]
-        parts = code.split("_")
-        if len(parts) != len(fields):
-            raise ValueError("Quantidade de partes incompatível com o padrão.")
-        values = {field["key"]: self._parse_field(value, field)
-                  for value, field in zip(parts, fields)}
+        engine = self._engine_definition(definition, pattern_key)
+        if self._uses_original_contract(definition):
+            classified = engine.classify(code, self._binding_snapshot(organization_id, engine, bindings))
+            folder = self.database.fetch_one(
+                "SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
+                (int(classified.folder_id), organization_id),
+            )
+            if folder is None:
+                raise ValueError("A pasta de destino foi removida ou desativada.")
+            values = engine.parse(code)
+            output, _all_metadata = self._display_fields(definition, values)
+            return {"organization_id": organization_id, "code": code, "pattern_id": None,
+                    "pattern_key": pattern_key, "pattern_version": definition["version"],
+                    "definition": definition, "indices": classified.indexes,
+                    "metadata": {key: self._json_value(value) for key, value in classified.metadata.items()},
+                    "index_origins": classified.origins, "fields": output,
+                    "folder_id": folder["id"], "folder_name": folder["name"]}
+        values = engine.parse(code)
         active = self.database.fetch_all(
             "SELECT pattern_key,definition_json FROM document_patterns "
             "WHERE organization_id=? AND status='ACTIVE' AND pattern_key<>?",
             (organization_id, pattern_key))
         for row in active:
-            other_fields = json.loads(row["definition_json"])["fields"]
-            if len(other_fields) != len(parts):
-                continue
             try:
-                for value, field in zip(parts, other_fields):
-                    self._parse_field(value, field)
+                other_definition = json.loads(row["definition_json"])
+                self._engine_definition(other_definition, row["pattern_key"]).parse(code)
             except ValueError:
                 continue
             raise ValueError(f"Ensaio ambíguo: o código também corresponde ao padrão ativo {row['pattern_key']}.")
-        dates = {field.get("date_role"): values[field["key"]]
-                 for field in fields if field["type"] == "date" and field.get("date_role")}
-        if dates.get("admission") and dates.get("termination") and dates["termination"] < dates["admission"]:
-            raise ValueError("A data de demissão não pode ser anterior à data de admissão.")
         folder = self.database.fetch_one(
             "SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'",
             (definition.get("folder_id"), organization_id))
         if folder is None:
             raise ValueError("Pasta de destino indisponível.")
-        output = []
-        metadata = {}
-        for field in fields:
-            value = values[field["key"]]
-            shown = value
-            if field["type"] == "date":
-                shown = datetime.strptime(value, "%Y-%m-%d").strftime("%d/%m/%Y")
-            elif field["type"] == "enum":
-                shown = field.get("display_values", {}).get(str(value), value)
-            output.append({"key": field["key"], "label": field["label"], "value": shown})
-            metadata[field["key"]] = value
-        index_specs = definition.get("indices")
-        if index_specs is None:
-            index_specs = [{"key": field["key"], "field": field["key"]}
-                           for field in fields if field.get("index", True)]
-        by_index = {item["key"]: item for item in index_specs}
-        indices, origins = {}, {}
-        def resolve_index(key):
-            if key in indices:
-                return indices[key]
-            item = by_index[key]
-            if "field" in item:
-                indices[key], origins[key] = values[item["field"]], "DOCUMENT_CODE"
-            else:
-                indices[key], origins[key] = resolve_index(item["inherits"]), "INHERITED"
-            return indices[key]
-        for key in by_index:
-            resolve_index(key)
+        output, metadata = self._display_fields(definition, values)
+        indices, origins = engine.resolve_declared_indexes(values, definition.get("indices"))
         return {"organization_id": organization_id, "code": code, "pattern_id": None,
                 "pattern_key": pattern_key, "pattern_version": None, "definition": definition,
                 "indices": indices, "metadata": metadata, "index_origins": origins,
                 "fields": output, "folder_id": folder["id"], "folder_name": folder["name"]}
-
-    @staticmethod
-    def _parse_field(value, field):
-        kind = field["type"]
-        if kind == "enum":
-            allowed = list(map(str, field["values"]))
-            if value not in allowed: raise ValueError("Código documental fora dos valores permitidos.")
-            return value
-        if kind == "integer":
-            if not re.fullmatch(r"\d+", value): raise ValueError("Campo numérico inválido.")
-            return int(value)
-        if kind == "date":
-            if not re.fullmatch(r"\d{8}", value): raise ValueError("Data inválida no código documental.")
-            try: return date.strptime(value, "%d%m%Y").isoformat()
-            except AttributeError:
-                try: return datetime.strptime(value, "%d%m%Y").date().isoformat()
-                except ValueError as exc: raise ValueError("Data inexistente no código documental.") from exc
-        if not value or len(value) > int(field.get("max_length", 120)):
-            raise ValueError("Campo textual vazio ou acima do limite.")
-        return value
 
     def interpret(self, organization_id: int, code: str):
         self._authorize(organization_id)
@@ -332,48 +438,35 @@ class DocumentPatternService:
             raise ValueError("Informe um código documental válido.")
         rows = self.database.fetch_all("SELECT id,pattern_key,version,definition_json FROM document_patterns WHERE organization_id=? AND status='ACTIVE'", (organization_id,))
         matches = []
-        parts = code.split("_")
         for row in rows:
-            definition = json.loads(row["definition_json"]); fields = definition["fields"]
-            if len(parts) != len(fields): continue
             try:
-                values = {f["key"]: self._parse_field(v, f) for v, f in zip(parts, fields)}
+                definition = json.loads(row["definition_json"])
+                engine = self._engine_definition(definition, row["pattern_key"], row["version"])
+                if self._uses_original_contract(definition):
+                    classified = engine.classify(
+                        code, self._bindings_for(row["id"], organization_id, self.database))
+                    values = engine.parse(code)
+                else:
+                    classified = None
+                    values = engine.parse(code)
             except ValueError: continue
-            matches.append((row, definition, values))
+            matches.append((row, definition, engine, values, classified))
         if not matches: raise ValueError("Código inválido ou padrão ativo não encontrado.")
         if len(matches) != 1: raise ValueError("Código ambíguo: mais de um padrão ativo corresponde.")
-        row, definition, values = matches[0]
-        dates = {f.get("date_role"): values[f["key"]] for f in definition["fields"] if f["type"] == "date" and f.get("date_role")}
-        if dates.get("admission") and dates.get("termination") and dates["termination"] < dates["admission"]:
-            raise ValueError("A data de demissão não pode ser anterior à data de admissão.")
-        folder = self.database.fetch_one("SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'", (definition["folder_id"],organization_id))
+        row, definition, engine, values, classified = matches[0]
+        if classified is None:
+            folder_id = definition.get("folder_id")
+        else:
+            folder_id = int(classified.folder_id)
+        folder = self.database.fetch_one("SELECT id,name FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'", (folder_id,organization_id))
         if not folder: raise ValueError("Pasta de destino indisponível.")
-        output = []
-        indices = {}
-        origins = {}
-        metadata = {}
-        for field in definition["fields"]:
-            value = values[field["key"]]
-            if field["type"] == "date": value = datetime.strptime(value,"%Y-%m-%d").strftime("%d/%m/%Y")
-            elif field["type"] == "enum": value = field.get("display_values",{}).get(str(value),value)
-            output.append({"key":field["key"],"label":field["label"],"value":value})
-            metadata[field["key"]] = values[field["key"]]
-        index_specs = definition.get("indices")
-        if index_specs is None:
-            index_specs = [{"key":field["key"],"field":field["key"]}
-                           for field in definition["fields"] if field.get("index",True)]
-        by_index = {item["key"]:item for item in index_specs}
-        def resolve_index(key):
-            if key in indices: return indices[key]
-            item = by_index[key]
-            if "field" in item:
-                indices[key] = values[item["field"]]
-                origins[key] = "DOCUMENT_CODE"
-            else:
-                indices[key] = resolve_index(item["inherits"])
-                origins[key] = "INHERITED"
-            return indices[key]
-        for key in by_index: resolve_index(key)
+        output, metadata = self._display_fields(definition, values)
+        if classified is not None:
+            indices = {key: self._json_value(value) for key, value in classified.indexes.items()}
+            origins = dict(classified.origins)
+            metadata = {key: self._json_value(value) for key, value in classified.metadata.items()}
+        else:
+            indices, origins = engine.resolve_declared_indexes(values, definition.get("indices"))
         return {"organization_id":organization_id,"code":code,"pattern_id":row["id"],
                 "pattern_key":row["pattern_key"],"pattern_version":row["version"],
                 "definition":definition,"indices":indices,"metadata":metadata,
@@ -393,9 +486,12 @@ class DocumentPatternService:
             raise ValueError("O padrão mudou; interprete o código novamente.")
         payload = {"original_code":code,"pattern_id":interpretation["pattern_id"],
                    "pattern_version":interpretation["pattern_version"],
-                   "indices_json":json.dumps(interpretation["indices"],ensure_ascii=False,sort_keys=True),
+                   "indices_json":json.dumps({key: self._json_value(value)
+                                               for key, value in interpretation["indices"].items()},
+                                              ensure_ascii=False,sort_keys=True),
                    "metadata_json":json.dumps(interpretation["metadata"],ensure_ascii=False,sort_keys=True),
                    "index_origins_json":json.dumps(interpretation["index_origins"],ensure_ascii=False,sort_keys=True)}
-        title = next((str(interpretation["metadata"][f["key"]]) for f in definition["fields"] if f.get("name_field")),code)
+        title = next((str(interpretation["metadata"][f.get("key", f.get("name"))])
+                      for f in definition["fields"] if f.get("name_field")), code)
         return self.documents.import_document(file_path,interpretation["folder_id"],organization_id=organization_id,
             title=title,source_type=source_type,sync_cloud=sync_cloud,cancelled=cancelled,classification=payload)

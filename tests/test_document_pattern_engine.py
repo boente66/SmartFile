@@ -20,27 +20,48 @@ def folders():
 
 
 @pytest.mark.parametrize(("code", "target"), [
-    ("65_RH_2_001058_01112026_01122026", "sp-rh-2"),
-    ("70_RH_3_001058_01112026_01122026", "mg-rh-3"),
+    ("65_RH_2_001058_RESCISAO_01112026_01122026", "sp-rh-2"),
+    ("70_RH_3_001058_RESCISAO_01112026_01122026", "mg-rh-3"),
 ])
 def test_rh_classification(rh, folders, code, target):
     result = rh.classify(code, folders)
     assert result.folder_id == target
     assert result.metadata["matricula"] == "001058"
-    assert result.metadata["data_inicial"] == date(2026, 11, 1)
+    assert result.metadata["data_admissao"] == date(2026, 11, 1)
     assert result.origins["unidade"] == target[:2]
     assert result.origins["setor"] == target[:2] + "-rh"
     assert result.original_code == code
 
 
+def test_original_rh_rescission_example_preserves_contract(rh, folders):
+    code = "65_RH_4_1024_RESCISAO_01012024_01122026"
+    result = rh.classify(code, folders)
+    assert result.pattern == "Recursos Humanos"
+    assert result.version == 1
+    assert result.folder_id == "sp-rh-4"
+    assert result.indexes == {"unidade": 65, "setor": "RH", "tipo_documental": 4}
+    assert result.metadata == {
+        "matricula": "1024", "descricao": "RESCISAO",
+        "data_admissao": date(2024, 1, 1), "data_demissao": date(2026, 12, 1),
+    }
+    assert result.origins == {"unidade": "sp", "setor": "sp-rh", "tipo_documental": "sp-rh-4"}
+
+
+def test_original_rh_rescission_example_rejects_chronology_and_unconfigured_unit(rh, folders):
+    with pytest.raises(PatternError, match="demissão"):
+        rh.classify("65_RH_4_1024_RESCISAO_01122026_01012024", folders)
+    with pytest.raises(PatternError, match="valor não permitido"):
+        rh.classify("80_RH_4_1024_RESCISAO_01012024_01122026", folders)
+
+
 @pytest.mark.parametrize("code", [
-    "65_RH_2_1058_31112026_01122026",
-    "65_RH_2_1058_01122026_01112026",
-    "65_RH_9_1058_01112026_01122026",
-    "65_RH_2__01112026_01122026",
-    "65_RH_2_00_1058_01112026_01122026",
-    "SP_RH_2_1058_01112026_01122026",
-    "80_RH_2_1058_01112026_01122026",
+    "65_RH_2_1058_RESCISAO_31112026_01122026",
+    "65_RH_2_1058_RESCISAO_01122026_01112026",
+    "65_RH_9_1058_RESCISAO_01112026_01122026",
+    "65_RH_2__RESCISAO_01112026_01122026",
+    "65_RH_2_00_1058_RESCISAO_01112026_01122026",
+    "SP_RH_2_1058_RESCISAO_01112026_01122026",
+    "80_RH_2_1058_RESCISAO_01112026_01122026",
 ])
 def test_invalid_code(rh, folders, code):
     with pytest.raises(PatternError):

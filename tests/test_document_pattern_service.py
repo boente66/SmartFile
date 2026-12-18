@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -173,3 +174,40 @@ def test_publication_requires_an_organization_administrator(studio):
         restricted.publish(org,"hr.private",spec(folder))
     with pytest.raises(PermissionError,match="administradores"):
         restricted.save_draft(org,"hr.private",spec(folder))
+
+
+def test_original_contract_publishes_and_routes_with_frozen_folder_bindings(studio):
+    service, db, org, _ = studio
+    examples = Path(__file__).resolve().parents[1] / "docs/studio/examples"
+    definition = json.loads((examples / "rh.json").read_text(encoding="utf-8"))
+
+    def folder(name, parent=None):
+        return db.connect().execute(
+            "INSERT INTO folders(organization_id,parent_id,name,created_at,updated_at,status) VALUES(?,?,?,?,?,'ACTIVE')",
+            (org, parent, name, "now", "now"),
+        ).lastrowid
+
+    unit = folder("Unidade 65")
+    department = folder("RH", unit)
+    destination = folder("Rescisões", department)
+    bindings = {
+        str(unit): {"indexes": {"unidade": 65}, "destination": False, "inherit": True},
+        str(department): {"indexes": {"setor": "RH"}, "destination": False, "inherit": True},
+        str(destination): {"indexes": {"tipo_documental": 4}, "destination": True, "inherit": True},
+    }
+
+    published = service.publish(org, "rh.original", definition, bindings=bindings)
+    result = service.interpret(org, "65_RH_4_1024_RESCISAO_01012024_01122026")
+
+    assert result["pattern_id"] == published["id"]
+    assert result["folder_id"] == destination
+    assert result["metadata"] == {
+        "matricula": "1024", "descricao": "RESCISAO",
+        "data_admissao": "2024-01-01", "data_demissao": "2026-12-01",
+    }
+    assert result["index_origins"] == {
+        "unidade": str(unit), "setor": str(department), "tipo_documental": str(destination),
+    }
+    stored = db.fetch_one(
+        "SELECT bindings_json FROM document_pattern_bindings WHERE pattern_id=?", (published["id"],))
+    assert json.loads(stored["bindings_json"])

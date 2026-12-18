@@ -227,6 +227,56 @@ class DocumentPattern:
                 _fail(rule.get("message") or "Condição de validação não satisfeita.")
         return result
 
+    def resolve_declared_indexes(self, values, specifications=None):
+        """Resolve definition-level field indexes through this canonical engine.
+
+        The original Studio contract resolves folder bindings in
+        ``_resolve_indexes``. This adapter exists for already-published
+        beta.10 definitions, whose indexes are declared as field references.
+        It intentionally reuses the same parsed values and origin vocabulary.
+        """
+        if specifications is None:
+            specifications = [
+                {"key": name, "field": name}
+                for name, field in self.fields.items()
+                if field.get("index", True)
+            ]
+        if not isinstance(specifications, list) or len(specifications) > 100:
+            _fail("Lista de índices inválida.")
+        by_key = {}
+        for item in specifications:
+            if (not isinstance(item, dict) or set(item) not in
+                    ({"key", "field"}, {"key", "inherits"})
+                    or not isinstance(item.get("key"), str) or not item["key"]
+                    or len(item["key"]) > 64 or item["key"] in by_key):
+                _fail("Vínculo de índice inválido.")
+            if "field" in item and item["field"] not in self.fields:
+                _fail("Índice aponta para campo inexistente.")
+            by_key[item["key"]] = item
+        cache, origins, visiting = {}, {}, set()
+
+        def resolve(key):
+            if key in cache:
+                return cache[key]
+            if key not in by_key or key in visiting:
+                _fail("Referência ou ciclo inválido na herança de índices.")
+            visiting.add(key)
+            item = by_key[key]
+            if "field" in item:
+                field = item["field"]
+                if field not in values:
+                    _fail("Valor do campo indexado não foi interpretado.")
+                value, origin = values[field], "DOCUMENT_CODE"
+            else:
+                value, origin = resolve(item["inherits"]), "INHERITED"
+            visiting.remove(key)
+            cache[key], origins[key] = value, origin
+            return value
+
+        for key in by_key:
+            resolve(key)
+        return cache, origins
+
     def _resolve_indexes(self, folders):
         """Valida árvore e acumula índices próprios com as respectivas origens."""
         by_id = {}

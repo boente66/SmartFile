@@ -1,7 +1,7 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QDialogButtonBox, QSplitter
 
@@ -76,12 +76,12 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
                      pos=dialog.tree.visualItemRect(folder_item).center())
     _APP.processEvents()
-    definition = json.loads(dialog.definition.toPlainText())
-    assert definition["folder_id"] == folder_id
+    assert dialog.selected_folder_id == folder_id
 
     dialog.pattern_key.setText("studio.employee")
-    definition["fields"] = [{"key": "employee", "label": "Matrícula", "type": "integer"}]
-    definition["indices"] = [{"key": "employee", "field": "employee"}]
+    definition = {"name": "Matrícula", "version": 1, "separator": "_",
+                  "fields": [{"name": "employee", "type": "int"}],
+                  "classification": ["employee"], "validation": []}
     dialog.definition.setPlainText(json.dumps(definition))
     assert not dialog.publish_button.isEnabled()
     dialog.save_button.click()
@@ -92,15 +92,24 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
                      pos=dialog.tree.visualItemRect(draft_item).center())
     assert dialog.pattern_key.text() == "studio.employee"
+    dialog._bind_folder(folder_id)
+    def configure_binding():
+        binding_dialog = _APP.activeModalWidget()
+        binding_dialog.indexes.setPlainText('{"employee": 1024}')
+        binding_dialog.destination.setChecked(True)
+        binding_dialog.accept()
+    QTimer.singleShot(0, configure_binding)
+    dialog.configure_indexes_button.click()
+    assert dialog.bindings[str(folder_id)]["destination"]
     dialog.code.setText("1024"); dialog.run_test_button.click()
     assert dialog.result_fields.rowCount() == 1
     assert dialog.result_destination.text().endswith(f"(ID: {folder_id})")
     dialog.validate_button.click()
     assert "Padrão válido" in dialog.status.text()
     assert dialog.publish_button.isEnabled()
-    dialog.definition.setPlainText(json.dumps(definition | {"new_property": True}))
+    changed = definition | {"version": 2}
+    dialog.definition.setPlainText(json.dumps(changed))
     assert not dialog.publish_button.isEnabled()
-    definition["new_property"] = True
     dialog.definition.setPlainText(json.dumps(definition))
     dialog.validate_button.click()
     dialog.publish_button.click()

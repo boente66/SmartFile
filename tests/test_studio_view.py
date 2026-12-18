@@ -1,52 +1,28 @@
-from types import SimpleNamespace
+import json
+import os
 
-from PyQt6.QtWidgets import QApplication, QPushButton
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from app.auth.session_context import SessionContext
-from app.models.organization_features import OrganizationFeatureCatalog
-from app.views.settings_center import SettingsCenter
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication, QPlainTextEdit, QSplitter
+
+from app.database.database import Database
+from app.services.document_pattern_service import DocumentPatternService
+from app.services.document_service import DocumentService
+from app.views.document_studio_dialog import DocumentStudioDialog
 from app.views.studio_view import StudioView
 
 
-def test_studio_entry_visibility():
-    app = QApplication.instance() or QApplication([])
-    features = OrganizationFeatureCatalog().for_profile("BUSINESS")
-    calls = []
-    def make(permissions):
-        context = SessionContext(current_user=SimpleNamespace(is_superuser=False),
-            session_id=1, active_organization=SimpleNamespace(id=1, name="Empresa", usage_type="ORGANIZATION"),
-            permissions=set(permissions))
-        return SettingsCenter(context, features, {"studio": lambda: calls.append(True)})
-    admin = make({"studio.view"})
-    button = next(b for b in admin.findChildren(QPushButton) if b.text() == "Abrir SmartFile Studio")
-    button.click()
-    assert calls == [True]
-    viewer = make({"document.view"})
-    assert not any(b.text() == "Abrir SmartFile Studio" for b in viewer.findChildren(QPushButton))
-    admin.close()
-    viewer.close()
-
-
-def test_studio_preview_real_engine():
-    from app.services.document_pattern_engine import DocumentPattern, FolderBinding
-    app = QApplication.instance() or QApplication([])
-    class Service:
-        def require(self, _permission):
-            pass
-        def folders(self):
-            return [SimpleNamespace(id=1, parent_id=None, name="Destino")]
-        def list_drafts(self):
-            return []
-        def inspect(self, source, bindings, fid):
-            return {}, {}
-        def simulate(self, source, bindings, code):
-            return DocumentPattern(source).classify(code, [
-                FolderBinding("1", None, {"indice":"teste"}, True)])
-    view = StudioView(Service())
-    view.code.setText("teste")
-    view.run_test()
-    assert '"pasta_id": "1"' in view.output.toPlainText()
-    view.code.setText("inexistente")
-    view.run_test()
-    assert "Código rejeitado" in view.output.toPlainText()
-    view.close()
+def test_studio_view_name_resolves_to_the_single_line_numbered_workbench(tmp_path):
+    assert StudioView is DocumentStudioDialog
+    application = QApplication.instance() or QApplication([])
+    db = Database(str(tmp_path / "studio-alias.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    model = type("Organization", (), {"id": organization["id"], "name": organization["name"]})()
+    dialog = StudioView(DocumentPatternService(db), DocumentService(database=db), [model])
+    assert isinstance(dialog.definition, QPlainTextEdit)
+    assert dialog.definition.number_width() > 0
+    assert dialog.findChild(QSplitter, "studioWorkbench") is not None
+    definition = json.loads(dialog.definition.toPlainText())
+    assert {"name", "version", "separator", "fields", "classification", "validation"} <= definition.keys()
+    dialog.close(); db.close(); application.processEvents()

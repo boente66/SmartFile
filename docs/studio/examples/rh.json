@@ -5,7 +5,11 @@
   "fields": [
     {
       "name": "unidade",
-      "type": "int"
+      "type": "int",
+      "allowed_values": [
+        65,
+        70
+      ]
     },
     {
       "name": "setor",
@@ -32,12 +36,17 @@
       "max_length": 32
     },
     {
-      "name": "data_inicial",
+      "name": "descricao",
+      "type": "string",
+      "max_length": 100
+    },
+    {
+      "name": "data_admissao",
       "type": "date",
       "format": "ddMMyyyy"
     },
     {
-      "name": "data_final",
+      "name": "data_demissao",
       "type": "date",
       "format": "ddMMyyyy"
     }
@@ -49,10 +58,10 @@
   ],
   "validation": [
     {
-      "left": "data_final",
+      "left": "data_demissao",
       "operator": ">=",
-      "right": "data_inicial",
-      "message": "Período inválido."
+      "right": "data_admissao",
+      "message": "A data de demissão não pode ser anterior à data de admissão."
     }
   ]
 }
