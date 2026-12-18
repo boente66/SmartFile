@@ -64,7 +64,7 @@ Comando de verificação: `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q`.
 - Nenhum scanner físico, impressora, dispositivo de captura ou conta real de nuvem está disponível neste ambiente; essas validações estão no roteiro físico.
 - As capturas comprovam a janela Studio Qt; não substituem a aprovação visual do responsável nas interfaces instaladas.
 - Migração de dados reais não foi aplicada a uma instalação do proprietário. As versões existentes foram cobertas com bancos temporários de compatibilidade.
-- Issue #11 e publicação da branch serão atualizados após organizar os commits.
+- Branch publicada em `origin/feat/smartfile-studio`; issue #11 atualizada no comentário [#issuecomment-7827424539](https://github.com/boente66/SmartFile/issues/11#issuecomment-7827424539).
 
 ## Execução e homologação
 
@@ -80,3 +80,4 @@ Comando de verificação: `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q`.
 - `9f563be` — consolidação do Studio no motor documental canônico.
 - `46b2bfa` — preferências de tema e correções dos fluxos de interface.
 - `9f7d6c8` — documentação, capturas e roteiro de entrega.
+- `41f7315` — relatório final, evidências e estado da publicação da branch.
