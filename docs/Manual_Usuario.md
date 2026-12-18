@@ -2,7 +2,7 @@
 
 **Versão do manual:** 2.1 — interface e captura dos temas atualizadas
 
-**Atualizado em:** 14/12/2026
+**Atualizado em:** 17/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
@@ -10,6 +10,11 @@
 
 > Este manual acompanha os fluxos presentes na branch de desenvolvimento. Os
 > recursos disponíveis podem variar conforme a versão instalada.
+
+Este guia é para quem usa o SmartFile no dia a dia. Procedimentos de instalação,
+atualização, backup e administração da empresa ficam no [Guia de TI e
+administradores](Manual_TI_Empresa.md). A configuração de tipos documentais é
+descrita no [manual para desenvolvedores](Manual_Desenvolvedor_Tipos_Documentais.md).
 
 ## 1. Apresentação
 

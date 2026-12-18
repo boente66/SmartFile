@@ -36,3 +36,17 @@ claro e atualizar o manual.
 
 - [Captura e PDF — tema claro](smartfile-captura-pdf-tema-claro.png)
 - [Captura e PDF — tema escuro](smartfile-captura-pdf-tema-escuro.png)
+
+## Referências do Studio — 17/12/2026
+
+Capturas fornecidas pelo usuário como referência visual aprovada. Elas mostram a
+interface pretendida, mas não são evidência de execução da implementação atual.
+
+- [Referência aprovada — tema escuro](../../docs/studio/referencia-aprovada-escuro.png)
+- [Referência aprovada — tema claro](../../docs/studio/referencia-aprovada-claro.png)
+- [Captura Qt atual — ensaio no tema escuro](../../docs/studio/studio-ensaio-tema-dark.png)
+- [Captura Qt atual — ensaio no tema claro](../../docs/studio/studio-ensaio-tema-light.png)
+- [Captura Qt atual — ensaio no tema SmartFile](../../docs/studio/studio-ensaio-tema-smartfile.png)
+
+As capturas Qt atuais, com banco de teste e ensaio RH executado, estão no
+[guia do SmartFile Studio](../../docs/studio/README.md#capturas-da-janela-qt-com-ensaio-executado).

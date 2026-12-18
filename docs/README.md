@@ -1,11 +1,14 @@
-# Documentação oficial — SmartFile 0.9.0-beta.10
+# Documentação oficial — SmartFile
 
-Cadastro da Fase 2 documentado nesta branch de desenvolvimento. Schema 28.
+Documentação dos fluxos disponíveis nesta branch de desenvolvimento. Confira
+as notas de versão para compatibilidade e mudanças de schema.
 
 ## Uso e instalação
 
-- [Manual do usuário atualizado](Manual_Usuario.md) · [PDF do manual](Manual_Usuario.pdf).
-- [Manual para desenvolvedores: tipos documentais e JSON](Manual_Desenvolvedor_Tipos_Documentais.md) · [PDF](Manual_Desenvolvedor_Tipos_Documentais.pdf).
+- [Manual do Usuário](Manual_Usuario.md) — uso diário da aplicação.
+- [Guia de TI e administradores da empresa](Manual_TI_Empresa.md) — instalação, atualização, backup e operação empresarial.
+- [Manual para desenvolvedores: tipos documentais e JSON](Manual_Desenvolvedor_Tipos_Documentais.md) — modelagem e publicação ilustradas no Studio.
+- [Manual do usuário em PDF](Manual_Usuario.pdf) · [Manual de tipos documentais em PDF](Manual_Desenvolvedor_Tipos_Documentais.pdf).
 - [Notas da beta.10](RELEASE_NOTES_0.9.0-beta.10.md).
 - [Instalação Linux e dependências](BETA_LINUX.md).
 - [Guia de teste Windows](GUIA_TESTE_WINDOWS_BETA.md).
