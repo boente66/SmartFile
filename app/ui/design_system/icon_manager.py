@@ -76,6 +76,7 @@ class IconManager:
         target = size or self.DEFAULT_SIZE
         widget.setIcon(self.icon(name, color))
         widget.setIconSize(target)
+        widget.setProperty("smartfileIconName", name)
         try:
             self._tracked_widgets.append(widget)
         except RuntimeError:

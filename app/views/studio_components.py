@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from PyQt6.QtCore import QRegularExpression, QRect, QSize, Qt
-from PyQt6.QtGui import QColor, QFontDatabase, QPainter, QPalette, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtGui import QColor, QFontDatabase, QPainter, QSyntaxHighlighter, QTextCharFormat
 from PyQt6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
     QPlainTextEdit, QVBoxLayout, QWidget,
@@ -88,10 +88,23 @@ class JsonEditor(QPlainTextEdit):
         self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.gutter = _LineNumberArea(self)
+        self.theme_manager = IconProvider.manager().theme_manager
+        if self.theme_manager is not None:
+            self.theme_manager.changed.connect(self._theme_changed)
+        self._theme_changed()
         self.highlighter = JsonHighlighter(self)
         self.blockCountChanged.connect(self._update_width)
         self.updateRequest.connect(self._update_gutter)
         self._update_width()
+
+    def _theme_changed(self, *_):
+        theme = self.theme_manager.effective_theme() if self.theme_manager else "smartfile"
+        accent = self.theme_manager.accent if self.theme_manager else "blue"
+        tokens = ThemeManager.tokens_for(theme, accent)
+        self._gutter_background = QColor(tokens["surface_alt"])
+        self._gutter_foreground = QColor(tokens["muted"])
+        if hasattr(self, "gutter"):
+            self.gutter.update()
 
     def number_width(self):
         digits = len(str(max(1, self.blockCount())))
@@ -115,8 +128,8 @@ class JsonEditor(QPlainTextEdit):
 
     def paint_numbers(self, event):
         painter = QPainter(self.gutter)
-        painter.fillRect(event.rect(), self.palette().color(QPalette.ColorRole.AlternateBase))
-        painter.setPen(self.palette().color(QPalette.ColorRole.Text))
+        painter.fillRect(event.rect(), self._gutter_background)
+        painter.setPen(self._gutter_foreground)
         block = self.firstVisibleBlock()
         top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
         while block.isValid() and top <= event.rect().bottom():

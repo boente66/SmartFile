@@ -37,6 +37,7 @@ def test_icon_engine_renders_current_theme_and_refreshes_controls(tmp_path):
     icon = IconProvider.icon("business")
     button = QPushButton()
     IconProvider.apply(button, "business", QSize(24, 24))
+    assert button.property("smartfileIconName") == "business"
     light_colors = _opaque_colors(icon.pixmap(24, 24))
 
     manager.theme = "dark"

@@ -155,6 +155,23 @@ class ThemeManager(QObject):
                 border: 1px solid {t['border']}; padding: 7px 12px; }}
             QTabBar::tab:selected {{ background: {t['surface']}; color: {t['text']};
                 border-bottom: 2px solid {t['accent']}; }}
+            QScrollBar:vertical {{ background: {t['surface_alt']}; width: 12px;
+                margin: 2px; border: none; border-radius: 6px; }}
+            QScrollBar:horizontal {{ background: {t['surface_alt']}; height: 12px;
+                margin: 2px; border: none; border-radius: 6px; }}
+            QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
+                background: {t['muted']}; border: 1px solid {t['surface_alt']};
+                border-radius: 5px; min-height: 30px; min-width: 30px; }}
+            QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{
+                background: {t['accent']}; }}
+            QScrollBar::handle:vertical:pressed, QScrollBar::handle:horizontal:pressed {{
+                background: {t['accent']}; border: 2px solid {t['text']}; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                width: 0; height: 0; border: none; background: transparent; }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+                background: {t['surface_alt']}; }}
             QMenu {{ background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
             QMenu::item:selected {{ background: {t['selection']}; color: {t['text']}; }}
             QToolTip {{ background: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; }}
