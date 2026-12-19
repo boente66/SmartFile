@@ -102,7 +102,9 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     dialog.configure_indexes_button.click()
     assert dialog.bindings[str(folder_id)]["destination"]
     dialog.code.setText("1024"); dialog.run_test_button.click()
-    assert dialog.result_fields.rowCount() == 1
+    assert dialog.result_fields.rowCount() == 0  # classification index is shown in its dedicated table
+    assert dialog.result_indices_table.rowCount() == 1
+    assert dialog.result_indices_table.item(0, 1).text() == "1024"
     assert dialog.result_destination.text().endswith(f"(ID: {folder_id})")
     dialog.validate_button.click()
     assert "Padrão válido" in dialog.status.text()

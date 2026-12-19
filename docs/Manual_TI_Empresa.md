@@ -93,7 +93,11 @@ representativos e revisar índices, metadados e destino. Só então deve publica
 registrar a versão aprovada. O tutorial ilustrado está em
 [Manual para desenvolvedores — Tipos documentais](Manual_Desenvolvedor_Tipos_Documentais.md#passo-a-passo-no-smartfile-studio).
 
-![SmartFile Studio — editor JSON e resultado do ensaio](relatorios/studio-editor-atualizado.png)
+Capturas reais do Studio nos temas disponíveis (rascunho RH salvo e ensaio executado):
+
+- [Tema claro](studio/studio-ensaio-tema-light.png)
+- [Tema escuro](studio/studio-ensaio-tema-dark.png)
+- [Tema SmartFile](studio/studio-ensaio-tema-smartfile.png)
 
 ## 7. Diagnóstico e operação
 

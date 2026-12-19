@@ -23,7 +23,7 @@ Exemplo do contrato original em [`examples/rh.json`](./examples/rh.json). O cód
 
 ## Capturas da janela Qt com ensaio executado
 
-As capturas foram geradas da interface Qt real, usando banco temporário, pasta fictícia de Recursos Humanos e o código de exemplo. Os metadados, índices e destino aparecem no resultado.
+As capturas foram geradas da interface Qt real, usando banco temporário, rascunho salvo de Recursos Humanos e o código de exemplo. A tela segue a referência aprovada de três painéis e mostra índices em tabela própria com origem, os quatro metadados extraídos e o destino. Elas demonstram o ensaio automatizado; a aprovação visual instalada continua pendente no roteiro físico.
 
 - Claro: [studio-ensaio-tema-light.png](./studio-ensaio-tema-light.png)
 - Escuro: [studio-ensaio-tema-dark.png](./studio-ensaio-tema-dark.png)

@@ -319,12 +319,19 @@ class ThemeManager(QObject):
     @classmethod
     def _studio_stylesheet(cls, theme: str, accent: str) -> str:
         """Style the document-pattern workbench in both reference appearances."""
-        if theme in {"dark", "smartfile"}:
+        if theme == "smartfile":
             window, surface, panel = "#08121e", "#0f1a28", "#111c2b"
             editor, input_bg = "#07121e", "#152234"
             border, text, muted = "#25364a", "#eaf0f8", "#a3b3c8"
             hover, selected, table_alt = "#192b40", "#0d55aa", "#132235"
             success_bg, success_border, success_text = "#063c28", "#12a64f", "#d7f8e5"
+            error_bg, error_text = "#421c25", "#ffd6dc"
+        elif theme == "dark":
+            window, surface, panel = "#131a22", "#1b2430", "#1b2430"
+            editor, input_bg = "#121820", "#18212b"
+            border, text, muted = "#3a4757", "#e7edf5", "#a8b4c3"
+            hover, selected, table_alt = "#29384b", "#334c6a", "#222d3a"
+            success_bg, success_border, success_text = "#123c2b", "#22a65b", "#dcfce7"
             error_bg, error_text = "#421c25", "#ffd6dc"
         else:
             window, surface, panel = "#f4f7fc", "#ffffff", "#ffffff"
@@ -335,53 +342,57 @@ class ThemeManager(QObject):
             error_bg, error_text = "#fff0f0", "#9f1239"
         return f"""
             QDialog#documentStudio {{ background: {window}; color: {text}; }}
-            QFrame#studioHeader {{ background: {surface}; color: {text};
+            QFrame#studioToolbar {{ background: {surface}; color: {text};
                 border-bottom: 1px solid {border}; }}
-            QLabel#studioTitle {{ color: {text}; font-size: 21px; font-weight: 750; }}
-            QLabel#studioSubtitle {{ color: {muted}; }}
             QDialog#documentStudio QTabWidget::pane {{ background: {surface};
                 color: {text}; border: 1px solid {border}; }}
-            QTabBar#studioNavigationTabs::tab {{ background: {panel}; color: {muted};
-                border: 1px solid {border}; padding: 11px 14px; min-width: 150px; }}
-            QTabBar#studioNavigationTabs::tab:selected {{ background: {accent};
-                color: #ffffff; border-color: {accent}; font-weight: 700; }}
+            QTabBar#studioSectionTabs::tab {{ background: {panel}; color: {muted};
+                border: 1px solid {border}; border-bottom: 2px solid transparent;
+                padding: 9px 14px; min-width: 150px; }}
+            QTabBar#studioSectionTabs::tab:selected {{ background: {surface};
+                color: {accent}; border-bottom: 2px solid {accent}; font-weight: 700; }}
             QTabBar#studioEditorTabs::tab {{ background: {panel}; color: {muted};
                 border: 1px solid {border}; padding: 7px 12px; }}
             QTabBar#studioEditorTabs::tab:selected {{ background: {surface};
                 color: {accent}; border-bottom: 2px solid {accent}; }}
-            QFrame#studioExplorer, QWidget#studioTestPanel {{ background: {panel};
+            QFrame#studioExplorer, QWidget#studioTestPanel {{ background: {surface};
                 color: {text}; border: 1px solid {border}; }}
-            QLabel#studioExplorerHeading {{ color: {muted}; font-size: 10px;
-                font-weight: 750; letter-spacing: 1px; }}
+            QLabel#studioExplorerHeading {{ color: {text}; font-size: 15px;
+                font-weight: 700; }}
             QLabel#studioPanelTitle {{ color: {text}; font-size: 14px; font-weight: 700; }}
             QFrame#studioEditorPane {{ background: {editor}; color: {text};
-                border: 1px solid {border}; }}
-            QLabel#studioEditorFileTab {{ background: {panel}; color: {text};
+                border-left: 1px solid {border}; border-right: 1px solid {border}; }}
+            QLabel#studioEditorFileTab {{ background: {surface}; color: {text};
                 border-bottom: 1px solid {border}; padding: 9px 12px; }}
             QTextEdit#studioJsonEditor, QPlainTextEdit#studioJsonEditor {{ background: {editor}; color: {text};
                 selection-background-color: {selected}; border: none;
                 font-family: Consolas, 'DejaVu Sans Mono', monospace;
                 font-size: 13px; padding: 10px; }}
-            QLabel#studioEditorStatus {{ background: {success_bg}; color: {success_text};
-                padding: 4px 10px; font-size: 10px; }}
+            QLabel#studioEditorStatus {{ background: {surface}; color: {muted};
+                border-top: 1px solid {border}; padding: 4px 10px; font-size: 10px; }}
+            QFrame#studioFooter {{ background: {surface}; color: {text};
+                border-top: 1px solid {border}; }}
             QTreeWidget#studioTree {{ background: {panel}; color: {text};
                 border: none; alternate-background-color: {table_alt}; }}
             QTreeWidget#studioTree::item {{ padding: 5px 3px; }}
             QTreeWidget#studioTree::item:selected {{ background: {selected}; color: {text}; }}
             QDialog#documentStudio QLineEdit, QDialog#documentStudio QComboBox,
             QDialog#documentStudio QTextEdit {{ background: {input_bg}; color: {text};
-                border: 1px solid {border}; selection-background-color: {accent};
+                border: 1px solid {border}; border-radius: 5px; min-height: 29px;
+                padding: 2px 8px; selection-background-color: {accent};
                 selection-color: #ffffff; }}
+            QLineEdit#studioSearch {{ padding: 7px; border-radius: 6px; }}
             QDialog#documentStudio QLineEdit:focus, QDialog#documentStudio QComboBox:focus,
             QDialog#documentStudio QTextEdit:focus {{ border-color: {accent}; }}
             QDialog#documentStudio QTableWidget {{ background: {surface};
                 alternate-background-color: {table_alt}; color: {text};
-                border: 1px solid {border}; gridline-color: {border};
+                border: 1px solid {border}; border-radius: 6px; gridline-color: {border};
                 selection-background-color: {selected}; selection-color: {text}; }}
             QDialog#documentStudio QHeaderView::section {{ background: {table_alt};
                 color: {muted}; border: 1px solid {border}; padding: 5px; }}
             QDialog#documentStudio QPushButton {{ background: {panel}; color: {text};
-                border: 1px solid {border}; border-radius: 5px; padding: 6px 10px; }}
+                border: 1px solid {border}; border-radius: 5px; padding: 5px 9px;
+                min-height: 28px; }}
             QDialog#documentStudio QPushButton:hover {{ background: {hover};
                 border-color: {accent}; }}
             QDialog#documentStudio QPushButton#studioSaveButton,
@@ -392,12 +403,24 @@ class ThemeManager(QObject):
                 color: #ffffff; border: 1px solid {accent}; font-weight: 650; }}
             QDialog#documentStudio QPushButton#studioNewDraft {{ background: {panel};
                 color: {text}; border: 1px solid {border}; min-height: 34px; }}
+            QDialog#documentStudio QPushButton#studioToolbarAction {{ background: {surface};
+                color: {text}; border: 1px solid transparent; border-radius: 4px;
+                padding: 5px 9px; min-height: 26px; }}
+            QDialog#documentStudio QPushButton#studioToolbarAction:hover {{ background: {hover};
+                border-color: {border}; }}
+            QDialog#documentStudio QPushButton#studioToolbarPrimary {{ background: {accent};
+                color: #ffffff; border: 1px solid {accent}; border-radius: 4px;
+                padding: 5px 9px; min-height: 26px; font-weight: 650; }}
+            QDialog#documentStudio QPushButton#studioToolbarPrimary:disabled {{
+                background: {panel}; color: {muted}; border-color: {border}; }}
             QLabel#studioTestResult {{ background: {table_alt}; color: {text};
                 border: 1px solid {border}; border-radius: 6px; padding: 8px; }}
             QLabel#studioTestResult[validationState="valid"] {{ background: {success_bg};
                 color: {success_text}; border: 1px solid {success_border}; font-weight: 700; }}
             QLabel#studioTestResult[validationState="invalid"] {{ background: {error_bg};
                 color: {error_text}; border: 1px solid {error_text}; }}
+            QLabel#studioResultDestination {{ background: {table_alt}; color: {text};
+                border: 1px solid {border}; border-radius: 6px; padding: 9px; font-weight: 650; }}
             QDialog#documentStudio QSplitter::handle {{ background: {border}; }}
         """
 

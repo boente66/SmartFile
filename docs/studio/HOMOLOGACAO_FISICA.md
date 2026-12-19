@@ -10,7 +10,7 @@ Este roteiro começa somente depois dos testes automatizados. Registre os result
 - **Pré-requisitos:** versão desta branch instalada; usuário de teste; SmartFile Studio aberto.
 - **Passo a passo:** 1. Abra Configurações → Aparência. 2. Selecione Claro, Escuro e SmartFile, um por vez. 3. Em cada tema, abra Documentos, Captura/PDF e SmartFile Studio. 4. Confira seleção, foco, controles desabilitados, contraste, divisórias e realce JSON. 5. Feche e reabra o aplicativo para conferir a preferência persistida.
 - **Resultado esperado:** todas as áreas permanecem legíveis e os estados visuais acompanham o tema selecionado; a preferência continua após reiniciar.
-- **Resultado observado:** ______________________________________________
+- **Resultado observado:** foi reportada divergência visual no Studio antes desta sessão de homologação física. O layout foi alinhado às referências e recapturado nos três temas em Qt offscreen; a conferência da instalação e a aprovação visual do responsável ainda não ocorreram.
 - **Evidência necessária:** capturas de tela e versão/build utilizado.
 - **Responsável:** responsável pelo SmartFile.
 - **Situação:** pendente de homologação física.

@@ -51,12 +51,12 @@ Exemplo completo baseado em Recursos Humanos, disponível em [`rh.json`](studio/
 ## Passo a passo — criar e ensaiar
 
 1. No módulo **Documentos**, confirme que a organização ativa e a árvore de pastas correspondem ao ambiente de homologação.
-2. Abra o **SmartFile Studio**. Na árvore **Pastas da organização**, selecione a pasta real que receberá o documento.
+2. Abra o **SmartFile Studio**. A janela segue a organização visual mostrada nas capturas: árvore à esquerda, JSON no centro e ensaio à direita. Na árvore, selecione a pasta real que receberá o documento.
 3. Selecione **Editar índices da pasta**. Defina os valores próprios e/ou a herança necessária; marque a pasta como destino. Salve a configuração.
-4. Selecione **Novo rascunho**. Informe o identificador do padrão e edite o JSON no painel central. A numeração de linhas e o realce de sintaxe ajudam a revisar a estrutura.
+4. Selecione **Novo** na barra superior. Informe o identificador do padrão em **Propriedades** e edite o JSON no painel central. A numeração de linhas e o realce de sintaxe ajudam a revisar a estrutura.
 5. Preserve a ordem dos campos: cada segmento do código será convertido pelo tipo correspondente. Confira `allowed_values`, limites, formatos de data, `classification` e regras em `validation`.
-6. No painel **Ensaio do padrão**, digite o código completo. Para RH, use `65_RH_4_1024_RESCISAO_01012024_01122026`.
-7. Selecione **Executar ensaio**. Confira aprovação, os sete campos interpretados, os valores dos índices, a origem de cada índice e a pasta de destino.
+6. No painel **Ensaio (Visualização)**, digite o código completo. Para RH, use `65_RH_4_1024_RESCISAO_01012024_01122026`.
+7. Selecione **Executar ensaio**. Confira os três índices de classificação e a origem de cada um, os quatro metadados extraídos e a pasta de destino.
 
 ![SmartFile Studio real — ensaio RH no tema claro](studio/studio-ensaio-tema-light.png)
 
@@ -67,13 +67,13 @@ Exemplo completo baseado em Recursos Humanos, disponível em [`rh.json`](studio/
 ![SmartFile Studio real — ensaio RH no tema SmartFile](studio/studio-ensaio-tema-smartfile.png)
 
 9. Se o ensaio falhar, leia a mensagem, corrija a definição ou os vínculos e execute novamente. Verifique de modo intencional uma data de desligamento anterior à admissão e um valor não permitido para confirmar a recusa.
-10. Selecione **Salvar rascunho** para persistir a revisão de trabalho. O rascunho não altera padrões publicados.
+10. Selecione **Salvar** na barra superior para persistir a revisão de trabalho. O rascunho não altera padrões publicados.
 
 ## Validar, publicar e auditar
 
-1. Depois de concluir os ensaios, selecione **Validar**. A validação confere a definição atual, conflitos detectáveis, índices e destino.
+1. Depois de concluir os ensaios, selecione **Validar** na barra superior. A validação confere a definição atual, conflitos detectáveis, índices e destino.
 2. Revise novamente a organização, os vínculos e a versão. Qualquer edição invalida a validação anterior; valide outra vez.
-3. Use **Publicar padrão** somente após a aprovação da mudança. O serviço grava versão e hash, preserva o histórico e registra auditoria.
+3. Use **Publicar** somente após a aprovação da mudança. O serviço grava versão e hash, preserva o histórico e registra auditoria.
 4. Na aba **Padrões publicados**, confira o estado da versão. Em **Histórico e auditoria**, revise as versões anteriores e eventos.
 5. Para interromper o uso de um padrão, use a ação de desativação disponível na lista publicada. A versão e os registros históricos não devem ser apagados manualmente.
 
