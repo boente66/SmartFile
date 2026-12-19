@@ -1,6 +1,6 @@
 # Manual para desenvolvedores — tipos documentais
 
-**Atualizado:** 17/12/2026
+**Atualizado:** 19/12/2026
 **Público:** desenvolvedores documentais e administradores autorizados
 
 O SmartFile Studio cria rascunhos, executa ensaios, valida e publica padrões documentais. O ensaio interpreta um código sem gravar um documento. A publicação cria uma versão imutável para a organização selecionada.
@@ -19,6 +19,7 @@ O motor canônico aceita o contrato abaixo. Não converta a definição para um 
 | `fields` | Lista ordenada de campos tipados; a ordem corresponde aos segmentos do código. |
 | `classification` | Campos que compõem os índices de classificação. |
 | `validation` | Regras relacionais entre campos, como comparação cronológica de datas. |
+| `presentation` | Configuração opcional do formulário do usuário, rótulos, visibilidade, título amigável e busca de metadados. |
 
 Tipos suportados pelo motor: `string`, `int`, `decimal`, `bool` e `date`. Campos também aceitam `required`, `allowed_values`, `min`, `max` e `max_length` conforme o tipo. Datas usam `format`: `ddMMyyyy`, `yyyyMMdd`, `dd/MM/yyyy` ou `yyyy-MM-dd`. Verifique os limites e regras no [`DocumentPatternEngine`](../app/services/document_pattern_engine.py).
 
@@ -47,6 +48,29 @@ Exemplo completo baseado em Recursos Humanos, disponível em [`rh.json`](studio/
 ```
 
 Índices de classificação vêm dos campos declarados e dos vínculos da pasta. Configure índices próprios ou herdados em **Editar índices da pasta**. A resolução registra valor e origem; a pasta marcada como destino é o local proposto para o documento. Uma pasta só recebe documentos quando é destino e os índices de classificação necessários estão resolvidos.
+
+## Formulário amigável e pesquisa
+
+Quando um padrão ativo tiver apresentação de campos, **Adicionar ao SmartFile** oferece o modo **Formulário amigável**. O administrador pode fixar campos (inclusive ocultos), ordenar e rotular campos visíveis, fornecer ajuda, configurar rótulos para enumerações e definir um título legível. Valores fixos/ocultos continuam passando pelo motor canônico e pelas mesmas validações do código informado diretamente.
+
+Exemplo de extensão ao JSON (as chaves em `fields` devem corresponder aos nomes definidos em `fields`):
+
+```json
+"presentation": {
+  "name": "Rescisão de colaborador",
+  "document_title_template": "Rescisão - Matrícula {matricula}",
+  "field_order": ["unidade", "matricula", "data_demissao"],
+  "fields": {
+    "unidade": {"label": "Unidade", "fixed_value": "65", "visible": false, "editable": false},
+    "matricula": {"label": "Matrícula", "help_text": "Identificador interno do colaborador.", "searchable": true},
+    "data_demissao": {"label": "Data de rescisão", "searchable": false}
+  }
+}
+```
+
+O painel de detalhes mostra apenas metadados classificados com `visible` habilitado. A busca inteligente considera título/código original e valores de campos marcados `searchable`; campos invisíveis ficam fora do índice por padrão. O snapshot inclui essa seleção de busca. Alterar e publicar uma nova versão não reescreve classificações existentes.
+
+O EDITOR organizacional pode incluir e consultar documentos e usar favorito, mas não renomeia, move, altera metadados consolidados, exclui documentos ou administra pastas/padrões. OWNER/ADMIN mantém as ações segundo as permissões organizacionais. Consulte a matriz e os limites de implantação em [INTEGRACAO.md](studio/INTEGRACAO.md).
 
 ## Passo a passo — criar e ensaiar
 
@@ -81,7 +105,7 @@ Padrões publicados são interpretados dentro do escopo da organização. Se mai
 
 ## Compatibilidade e preservação
 
-Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema sem apagar os valores existentes. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
+Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema; v36 acrescenta campos pesquisáveis com padrão vazio para classificações existentes. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md), o [relatório da issue #12](studio/RELATORIO_ISSUE_12.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
 
 ## Execução e contribuição
 

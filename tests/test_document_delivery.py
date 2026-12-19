@@ -78,6 +78,13 @@ def _installation(root: Path):
 def _as_worker(context, worker, membership):
     context.current_user = UserModel.from_entity(worker)
     context.memberships.append(membership)
+    now = datetime.now(timezone.utc)
+    session_id = context.database.connect().execute(
+        "INSERT INTO sessions(user_id,token_hash,created_at,expires_at,last_activity_at,device_name) VALUES (?,?,?,?,?,?)",
+        (worker.id, f"test-session-{worker.id}-{now.timestamp()}", now.isoformat(),
+         (now + timedelta(days=1)).isoformat(), now.isoformat(), "pytest"),
+    ).lastrowid
+    context.session_id = session_id
     context.set_active_organization(context.active_organization)
 
 
@@ -155,7 +162,7 @@ def test_existing_request_cannot_be_replayed_from_another_installation():
 def test_current_schema_and_instance_uuid_survives_ip_change(tmp_path: Path, monkeypatch):
     database, context, _documents, _worker, _membership = _installation(tmp_path)
     version = database.connect().execute("PRAGMA user_version").fetchone()[0]
-    assert version == CURRENT_SCHEMA_VERSION == 35
+    assert version == CURRENT_SCHEMA_VERSION == 36
     service = DocumentDeliveryService(database, context)
     monkeypatch.setattr(service.instances, "current_ip", lambda: "192.168.1.10")
     first = service.instances.local(context.active_organization.id)

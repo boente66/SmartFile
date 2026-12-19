@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 35
+CURRENT_SCHEMA_VERSION = 36
 GIB = 1024 ** 3
 
 
@@ -1802,6 +1802,16 @@ def _upgrade_theme_choices_v35(connection):
     ALTER TABLE user_preferences_smartfile RENAME TO user_preferences;
     ''')
 
+def _upgrade_searchable_classifications_v36(connection):
+    """Store the explicitly searchable metadata keys with each immutable snapshot."""
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_classifications'"
+    ).fetchone():
+        # Minimal legacy fixtures can omit the optional Studio subsystem entirely.
+        return
+    if 'searchable_fields_json' not in _columns(connection, 'document_classifications'):
+        connection.execute("ALTER TABLE document_classifications ADD COLUMN searchable_fields_json TEXT NOT NULL DEFAULT '[]'")
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1876,6 +1886,8 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 _upgrade_document_pattern_bindings_v34(connection)
             if current < 35:
                 _upgrade_theme_choices_v35(connection)
+            if current < 36:
+                _upgrade_searchable_classifications_v36(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

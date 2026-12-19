@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
+    QMessageBox, QInputDialog, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -33,6 +33,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Ensaio recusado", "empty_code": "Informe o código documental para executar o ensaio.",
             "choose_draft": "Selecione um rascunho ou crie um novo.", "saved": "Rascunho salvo (revisão {revision}).",
             "validated": "Padrão válido. Destino: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Padrão válido. {count} destino(s) configurado(s).",
+            "confirm_publish": "Publicar este padrão e ativá-lo para novas inclusões? A versão anterior será preservada no histórico.",
+            "active": "Ativo", "inactive": "Inativo",
+            "new_subfolder": "Nova subpasta", "folder_name": "Nome da subpasta:",
             "published_ok": "Padrão publicado como versão {version}.", "no_drafts": "Nenhum rascunho nesta organização.",
             "deactivate": "Desativar selecionado", "refresh": "Atualizar", "status": "Estado",
             "version": "Versão", "hash": "SHA-256", "published_at": "Publicado em (UTC)",
@@ -55,6 +59,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Test rejected", "empty_code": "Enter a document code to run the test.",
             "choose_draft": "Select a draft or create a new one.", "saved": "Draft saved (revision {revision}).",
             "validated": "Pattern is valid. Destination: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Pattern is valid. {count} destination(s) configured.",
+            "confirm_publish": "Publish this pattern and activate it for new imports? The previous version will remain in history.",
+            "active": "Active", "inactive": "Inactive",
+            "new_subfolder": "New subfolder", "folder_name": "Subfolder name:",
             "published_ok": "Pattern published as version {version}.", "no_drafts": "No drafts in this organization.",
             "deactivate": "Deactivate selected", "refresh": "Refresh", "status": "Status",
             "version": "Version", "hash": "SHA-256", "published_at": "Published at (UTC)",
@@ -77,6 +85,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Prueba rechazada", "empty_code": "Introduce el código documental para ejecutar la prueba.",
             "choose_draft": "Selecciona un borrador o crea uno nuevo.", "saved": "Borrador guardado (revisión {revision}).",
             "validated": "Patrón válido. Destino: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Patrón válido. {count} destino(s) configurado(s).",
+            "confirm_publish": "¿Publicar y activar este patrón para nuevas inclusiones? La versión anterior se conservará en el historial.",
+            "active": "Activo", "inactive": "Inactivo",
+            "new_subfolder": "Nueva subcarpeta", "folder_name": "Nombre de la subcarpeta:",
             "published_ok": "Patrón publicado como versión {version}.", "no_drafts": "No hay borradores en esta organización.",
             "deactivate": "Desactivar seleccionado", "refresh": "Actualizar", "status": "Estado",
             "version": "Versión", "hash": "SHA-256", "published_at": "Publicado (UTC)",
@@ -148,7 +160,7 @@ class DocumentStudioDialog(QDialog):
         self.toolbar_save = QPushButton("Salvar"); IconProvider.apply(self.toolbar_save, "save"); self.toolbar_save.setObjectName("studioToolbarAction")
         self.toolbar_validate = QPushButton("Validar"); IconProvider.apply(self.toolbar_validate, "certificate"); self.toolbar_validate.setObjectName("studioToolbarAction")
         self.toolbar_publish = QPushButton("Publicar"); IconProvider.apply(self.toolbar_publish, "cloud_sync"); self.toolbar_publish.setObjectName("studioToolbarPrimary")
-        self.toolbar_test = QPushButton("Ensaiar"); IconProvider.apply(self.toolbar_test, "visualize"); self.toolbar_test.setObjectName("studioToolbarAction")
+        self.toolbar_test = QPushButton("Ensaiar"); IconProvider.apply(self.toolbar_test, "play"); self.toolbar_test.setObjectName("studioToolbarAction")
         for button in (self.toolbar_new, self.toolbar_save, self.toolbar_validate,
                        self.toolbar_test, self.toolbar_publish):
             actions.addWidget(button)
@@ -188,6 +200,10 @@ class DocumentStudioDialog(QDialog):
         self.search.setPlaceholderText("⌕  Buscar..."); left_layout.addWidget(self.search)
         self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
         left_layout.addWidget(self.tree, 1)
+        self.new_subfolder_button = QPushButton(self._t("new_subfolder"))
+        self.new_subfolder_button.setObjectName("studioNewSubfolder")
+        self.new_subfolder_button.clicked.connect(self._create_subfolder)
+        left_layout.addWidget(self.new_subfolder_button)
         self.configure_indexes_button = QPushButton("Editar índices da pasta")
         self.configure_indexes_button.setObjectName("studioConfigureIndexes")
         self.configure_indexes_button.setEnabled(False)
@@ -233,7 +249,7 @@ class DocumentStudioDialog(QDialog):
         self.code.setPlaceholderText("65_RH_4_1024_RESCISAO_01012024_01122026")
         code_row.addWidget(self.code, 1)
         self.run_test_button = QPushButton(self._t("run")); self.run_test_button.setObjectName("studioRunTest")
-        IconProvider.apply(self.run_test_button, "scanner")
+        IconProvider.apply(self.run_test_button, "play")
         code_row.addWidget(self.run_test_button); assay_layout.addLayout(code_row)
         self.test_hint = QLabel(self._t("test_hint")); self.test_hint.setWordWrap(True); self.test_hint.setVisible(False); assay_layout.addWidget(self.test_hint)
         self.test_result = QLabel(self._t("choose_draft")); self.test_result.setWordWrap(True)
@@ -350,6 +366,8 @@ class DocumentStudioDialog(QDialog):
         if organization_id is None:
             return
         self.organization_id = organization_id
+        can_create_folder = self.context is None or self.context.has_permission("folder.create")
+        self.new_subfolder_button.setVisible(can_create_folder)
         self._invalidate_validation()
         self.draft_id = self.draft_revision = None
         self._new_draft()
@@ -409,6 +427,39 @@ class DocumentStudioDialog(QDialog):
             self._bind_folder(int(folder_id))
         elif draft_id is not None:
             self._load_draft(int(draft_id))
+
+    def _create_subfolder(self):
+        parent_id = self.selected_folder_id
+        name, accepted = QInputDialog.getText(
+            self, self._t("new_subfolder"), self._t("folder_name"),
+        )
+        if not accepted:
+            return
+        try:
+            folder = self.document_service.folder_service.create(
+                self.organization_id, name, parent_id,
+            )
+            self.document_service.audit.record(
+                "FOLDER_CREATED", organization_id=self.organization_id,
+                target_type="folder", target_id=folder.id,
+                description=f"Subpasta criada pelo Studio: {folder.name}",
+                details={"folder_name": folder.name, "parent_id": parent_id},
+            )
+            self._populate_tree()
+            stack = [self.tree.topLevelItem(index)
+                     for index in range(self.tree.topLevelItemCount())]
+            found = None
+            while stack and found is None:
+                current = stack.pop()
+                if current.data(0, self.FOLDER_ROLE) == folder.id:
+                    found = current
+                else:
+                    stack.extend(current.child(index) for index in range(current.childCount()))
+            if found is not None:
+                self.tree.setCurrentItem(found)
+                self._bind_folder(folder.id)
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
 
     def _bind_folder(self, folder_id):
         self.selected_folder_id = folder_id
@@ -525,7 +576,10 @@ class DocumentStudioDialog(QDialog):
                 self.organization_id, self.pattern_key.text().strip(), definition, self.bindings)
             self._validated_signature = self._current_signature(definition)
             self.publish_button.setEnabled(True)
-            self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
+            if result.get("folder_id") is None:
+                self._set_status(self._t("validated_destinations", count=result["destinations"]))
+            else:
+                self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
         except Exception as exc:
             self._set_status(str(exc), error=True)
 
@@ -578,6 +632,13 @@ class DocumentStudioDialog(QDialog):
             definition = self._definition_from_editor()
             if self._validated_signature != self._current_signature(definition):
                 raise ValueError(self._t("validate_before_publish"))
+            confirmation = QMessageBox.question(
+                self, self._t("title"), self._t("confirm_publish"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if confirmation != QMessageBox.StandardButton.Yes:
+                return
             result = self.pattern_service.publish(
                 self.organization_id, self.pattern_key.text().strip(), definition,
                 bindings=self.bindings)
@@ -619,11 +680,11 @@ class DocumentStudioDialog(QDialog):
         except Exception as exc:
             self.history_status.setText(str(exc))
 
-    @staticmethod
-    def _fill_pattern_table(table, records):
+    def _fill_pattern_table(self, table, records):
         table.setRowCount(len(records))
+        status_labels = {"ACTIVE": self._t("active"), "INACTIVE": self._t("inactive")}
         for row, item in enumerate(records):
-            values = (item["pattern_key"], str(item["version"]), item["status"],
+            values = (item["pattern_key"], str(item["version"]), status_labels.get(item["status"], item["status"]),
                       item["definition_sha256"], item["published_at"])
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)

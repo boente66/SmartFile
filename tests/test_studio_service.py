@@ -78,6 +78,8 @@ def test_viewer_and_changed_session_denied(workspace):
     ctx.session_id -= 1
     ctx.current_user = SimpleNamespace(id=ctx.current_user.id, is_superuser=False)
     ctx.memberships[0].role = "VIEWER"
+    db.connect().execute("UPDATE organization_members SET role='VIEWER' WHERE organization_id=? AND user_id=?",
+                         (oid, ctx.current_user.id))
     ctx.permissions.clear()
     with pytest.raises(Exception):
         service.list_drafts()

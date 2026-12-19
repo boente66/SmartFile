@@ -13,7 +13,9 @@ Na aba **Rascunhos e ensaios**, a árvore à esquerda lista as pastas da organiz
 
 O contrato do motor documental é preservado: `name`, `version`, `separator`, `fields`, `classification` e `validation`. Campos tipados aceitam as regras do `DocumentPatternEngine`, incluindo valores permitidos e datas. Índices próprios e herdados são resolvidos pelo motor e informam sua origem. Destinos são associados a pastas reais da organização por meio de vínculos/snapshots de publicação; a migração não reduz o contrato a `folder_id`, `key` e `label`.
 
-Definições beta já persistidas no formato `folder_id` + `fields[key,label,type]` continuam sendo aceitas por compatibilidade em memória; não são regravadas nem apagadas pela leitura. A publicação e o ensaio novos encaminham validação e interpretação para o mesmo motor canônico. A migração v34 acrescenta snapshots de vínculos publicados; v35 acrescenta a escolha do tema SmartFile preservando as preferências existentes. O motor publica versões imutáveis por organização, registra SHA-256 e histórico e mantém auditoria.
+Definições beta já persistidas no formato `folder_id` + `fields[key,label,type]` continuam sendo aceitas por compatibilidade em memória; não são regravadas nem apagadas pela leitura. A publicação e o ensaio novos encaminham validação e interpretação para o mesmo motor canônico. A migração v34 acrescenta snapshots de vínculos publicados, v35 a escolha do tema SmartFile e v36 a lista de metadados pesquisáveis nos novos snapshots. O motor publica versões imutáveis por organização, registra SHA-256 e histórico e mantém auditoria.
+
+O objeto opcional `presentation` também habilita um formulário guiado para inclusão, títulos amigáveis, metadados visíveis no painel de detalhes e busca por chaves configuradas. A matriz de permissões, os limites do armazenamento do sistema operacional e as alterações da auditoria desta entrega estão em [INTEGRACAO.md](./INTEGRACAO.md). A investigação e o estado de aceite estão em [RELATORIO_ISSUE_12.md](./RELATORIO_ISSUE_12.md).
 
 Exemplo mínimo:
 

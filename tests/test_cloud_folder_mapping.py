@@ -299,7 +299,7 @@ def test_account_change_invalidates_mappings_and_remote_ids(tmp_path: Path):
 
 def test_schema_19_persists_adoption_identity(tmp_path: Path):
     database = Database(str(tmp_path / "smartfile.db"))
-    assert database.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION == 35
+    assert database.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION == 36
     columns = {
         row["name"] for row in database.fetch_all("PRAGMA table_info(cloud_folder_mappings)")
     }

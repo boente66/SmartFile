@@ -156,9 +156,15 @@ class DocumentRepository(BaseRepository):
             query += """
                 AND (lower(name) LIKE ? OR lower(original_name) LIKE ?
                      OR lower(category) LIKE ? OR lower(description) LIKE ?
-                     OR lower(tags) LIKE ? OR lower(notes) LIKE ?)
+                     OR lower(tags) LIKE ? OR lower(notes) LIKE ?
+                     OR EXISTS (SELECT 1 FROM document_classifications c
+                        WHERE c.document_id=documents.id AND c.organization_id=documents.organization_id
+                          AND (lower(c.original_code) LIKE ? OR EXISTS (
+                            SELECT 1 FROM json_each(c.searchable_fields_json) sf
+                            JOIN json_each(c.metadata_json) md ON md.key=sf.value
+                            WHERE lower(CAST(md.value AS TEXT)) LIKE ?))))
             """
-            params.extend([pattern] * 6)
+            params.extend([pattern] * 8)
         if filters is not None:
             if filters.file_type and filters.file_type.casefold() != "todos":
                 query += " AND file_type=?"

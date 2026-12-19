@@ -66,6 +66,8 @@ class DocumentPatternService:
                               "message": "A data de demissão não pode ser anterior à data de admissão."})
             source = {"name": str(pattern_key), "version": int(version), "separator": "_",
                       "fields": converted, "classification": [field["name"] for field in converted]}
+            if isinstance(definition.get("presentation"), dict):
+                source["presentation"] = definition["presentation"]
             if rules:
                 source["validation"] = rules
         return DocumentPattern(json.dumps(source, ensure_ascii=False, allow_nan=False))
@@ -81,6 +83,8 @@ class DocumentPatternService:
     @classmethod
     def _display_fields(cls, definition, values):
         output, metadata = [], {}
+        presentation = definition.get("presentation", {})
+        configured = presentation.get("fields", {}) if isinstance(presentation, dict) else {}
         for field in definition["fields"]:
             key = field.get("key", field.get("name"))
             raw = values[key]
@@ -89,8 +93,12 @@ class DocumentPatternService:
             if field.get("type") == "date" and isinstance(raw, (date, datetime)):
                 shown = raw.strftime("%d/%m/%Y")
             elif field.get("type") == "enum":
-                shown = field.get("display_values", {}).get(str(raw), raw)
-            output.append({"key": key, "label": field.get("label", key), "value": shown})
+                shown = configured.get(key, {}).get("value_labels", {}).get(
+                    str(raw), field.get("display_values", {}).get(str(raw), raw))
+            config = configured.get(key, {})
+            if config.get("visible", True):
+                output.append({"key": key, "label": config.get("label", field.get("label", key)),
+                               "value": shown, "help_text": config.get("help_text", "")})
         return output, metadata
 
     @staticmethod
@@ -155,12 +163,13 @@ class DocumentPatternService:
         if not publish:
             self.context.require_organization_permission(organization_id, "document.view")
         else:
-            member = next((m for m in self.context.memberships
-                           if m.organization_id == organization_id
-                           and m.user_id == self.context.current_user.id
-                           and m.status == "ACTIVE"), None)
+            member = next((item for item in self.context.memberships
+                           if item.organization_id == organization_id
+                           and item.user_id == self.context.current_user.id
+                           and item.status == "ACTIVE"), None)
             if not self.context.is_system_admin() and (member is None or member.role not in {"OWNER", "ADMIN"}):
-                raise PermissionError("Somente administradores da organização podem publicar padrões.")
+                raise PermissionError("Somente administradores da organização podem administrar padrões documentais.")
+            self.context.require_organization_permission(organization_id, "studio.edit")
         return self.context.current_user.id
 
     @classmethod
@@ -293,6 +302,53 @@ class DocumentPatternService:
         sql += " ORDER BY pattern_key,version DESC"
         return [dict(row) | {"definition": json.loads(row["definition_json"])}
                 for row in self.database.fetch_all(sql,params)]
+
+    def active_patterns(self, organization_id: int):
+        """Return active definitions only to members permitted to add documents."""
+        self._authorize(organization_id)
+        if self.context is not None:
+            self.context.require_organization_permission(organization_id, "document.import")
+        rows = self.database.fetch_all(
+            """SELECT id,pattern_key,version,definition_json FROM document_patterns
+               WHERE organization_id=? AND status='ACTIVE' ORDER BY pattern_key,version DESC""",
+            (organization_id,),
+        )
+        return [dict(row) | {"definition": json.loads(row["definition_json"])} for row in rows]
+
+    def document_presentation(self, organization_id: int, document_id: int):
+        """Return visible, friendly field values from a document's immutable snapshot."""
+        self._authorize(organization_id)
+        row = self.database.fetch_one(
+            """SELECT c.metadata_json,c.original_code,p.definition_json
+               FROM document_classifications c JOIN document_patterns p
+                 ON p.id=c.pattern_id AND p.organization_id=c.organization_id
+               JOIN documents d ON d.id=c.document_id AND d.organization_id=c.organization_id
+               WHERE c.organization_id=? AND c.document_id=?""",
+            (organization_id, document_id),
+        )
+        if row is None:
+            return []
+        metadata = json.loads(row["metadata_json"])
+        definition = json.loads(row["definition_json"])
+        presentation = definition.get("presentation", {})
+        configured = presentation.get("fields", {})
+        result = []
+        for field in definition.get("fields", []):
+            key = field.get("key", field.get("name"))
+            config = configured.get(key, {})
+            if key not in metadata or config.get("visible", True) is False:
+                continue
+            value = metadata[key]
+            if field.get("type") == "date" and isinstance(value, str):
+                try:
+                    value = date.fromisoformat(value).strftime("%d/%m/%Y")
+                except ValueError:
+                    pass
+            if field.get("type") == "enum" or "allowed_values" in field:
+                value = config.get("value_labels", field.get("display_values", {})).get(str(value), value)
+            label = config.get("label", field.get("label", key))
+            result.append({"key": key, "label": label, "value": value})
+        return result
 
     def list_drafts(self, organization_id: int):
         self._authorize(organization_id, publish=True)
@@ -474,7 +530,7 @@ class DocumentPatternService:
                 "fields":output,"folder_id":folder["id"],"folder_name":folder["name"]}
 
     def add_document(self, organization_id: int, code: str, file_path: str, *, sync_cloud=True,
-                     source_type="IMPORT", cancelled=None):
+                     source_type="IMPORT", cancelled=None, title=None):
         if self.documents is None: raise RuntimeError("Serviço documental indisponível.")
         interpretation = self.interpret(organization_id,code)
         self.documents._require("document.import",organization_id)
@@ -491,7 +547,20 @@ class DocumentPatternService:
                                               ensure_ascii=False,sort_keys=True),
                    "metadata_json":json.dumps(interpretation["metadata"],ensure_ascii=False,sort_keys=True),
                    "index_origins_json":json.dumps(interpretation["index_origins"],ensure_ascii=False,sort_keys=True)}
-        title = next((str(interpretation["metadata"][f.get("key", f.get("name"))])
-                      for f in definition["fields"] if f.get("name_field")), code)
+        presentation = definition.get("presentation", {})
+        searchable = [f.get("key", f.get("name")) for f in definition["fields"]
+                      if presentation.get("fields", {}).get(f.get("key", f.get("name")), {}).get("searchable", True)
+                      and presentation.get("fields", {}).get(f.get("key", f.get("name")), {}).get("visible", True)]
+        payload["searchable_fields_json"] = json.dumps(searchable, ensure_ascii=False)
+        if title is None and presentation.get("document_title_template"):
+            title = presentation["document_title_template"]
+            for key, value in interpretation["metadata"].items():
+                title = title.replace("{" + key + "}", str(value))
+        if title is None:
+            title = next((str(interpretation["metadata"][f.get("key", f.get("name"))])
+                          for f in definition["fields"] if f.get("name_field")), code)
+        title = " ".join(str(title).split())[:240]
+        if not title or "/" in title or "\\" in title or any(ord(char) < 32 for char in title):
+            raise ValueError("O título amigável do documento é inválido.")
         return self.documents.import_document(file_path,interpretation["folder_id"],organization_id=organization_id,
             title=title,source_type=source_type,sync_cloud=sync_cloud,cancelled=cancelled,classification=payload)

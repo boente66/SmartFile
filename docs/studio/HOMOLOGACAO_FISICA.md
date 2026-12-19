@@ -125,6 +125,28 @@ Este roteiro começa somente depois dos testes automatizados. Registre os result
 - **Responsável:** responsável pelo SmartFile.
 - **Situação:** pendente de homologação física.
 
+## H-12 — Papéis e ações destrutivas
+
+- **Objetivo:** confirmar as permissões EDITOR/VIEWER e os bloqueios de integridade em instalação real.
+- **Pré-requisitos:** banco de homologação restaurável, OWNER/ADMIN, EDITOR e VIEWER de teste.
+- **Passo a passo:** como EDITOR, tente importar e favoritar; em seguida tente editar metadados, renomear, mover, excluir/restaurar documentos e criar/excluir pastas. Repita ações proibidas pela interface e por chamadas de serviço controladas no ambiente de homologação. Tente excluir destino usado por padrão publicado e excluir permanentemente documento classificado. Repita com VIEWER e após revogar papel/sessão.
+- **Resultado esperado:** apenas importação e favorito permitidos ao EDITOR; exclusões classificadas e destinos dependentes bloqueados antes de efeitos parciais; sessão revogada não mantém acesso.
+- **Resultado observado:** cenários automatizados cobrem esses casos em banco temporário; instalação física ainda não avaliada.
+- **Evidência necessária:** papéis, IDs fictícios e logs/capturas sem conteúdo documental real.
+- **Responsável:** responsável pelo SmartFile.
+- **Situação:** pendente de homologação física.
+
+## H-13 — Formulário e pesquisa de metadados
+
+- **Objetivo:** validar fluxo guiado, título amigável, apresentação e busca de classificação.
+- **Pré-requisitos:** padrão de homologação com apresentação aprovada e documento fictício.
+- **Passo a passo:** inclua documento pelo formulário e por código; compare código, destino, título e metadados. Pesquise por código original e por campo marcado como pesquisável; confirme que campo oculto/não pesquisável não aparece na busca nem no painel.
+- **Resultado esperado:** ambos os fluxos criam snapshots equivalentes e a pesquisa respeita a configuração e o escopo organizacional.
+- **Resultado observado:** cenários automatizados cobrem código original, campo pesquisável e campo privado em banco temporário; instalação física ainda não avaliada.
+- **Evidência necessária:** padrão/versão fictícios e IDs de documentos de teste.
+- **Responsável:** responsável pelo SmartFile.
+- **Situação:** pendente de homologação física.
+
 ## Registro da sessão
 
 - **Data/hora:** ______________________________________________

@@ -870,6 +870,7 @@ CREATE TABLE IF NOT EXISTS document_classifications (
     original_code TEXT NOT NULL, pattern_id INTEGER NOT NULL, pattern_version INTEGER NOT NULL,
     indices_json TEXT NOT NULL, metadata_json TEXT NOT NULL, index_origins_json TEXT NOT NULL,
     destination_folder_id INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL,
+    searchable_fields_json TEXT NOT NULL DEFAULT '[]',
     FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE RESTRICT,
     FOREIGN KEY(pattern_id) REFERENCES document_patterns(id) ON DELETE RESTRICT
 );

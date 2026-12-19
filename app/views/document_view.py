@@ -808,25 +808,28 @@ class DocumentView(QWidget):
         self.btn_configure_provider.setVisible(can_configure)
         can_import = context is None or context.has_permission("document.import")
         can_update = context is None or context.has_permission("document.update")
+        can_favorite = context is None or context.has_permission("document.favorite")
         can_folder = context is None or context.has_permission("folder.create")
+        can_rename_folder = context is None or context.has_permission("folder.update")
+        can_delete_folder = context is None or context.has_permission("folder.delete")
         can_organization = context is None or context.has_permission("organization.update")
         self.btn_import.setEnabled(can_import)
         self.action_buttons["Por código"].setEnabled(can_import)
         self.more_pattern_action.setEnabled(can_import)
         self.action_buttons["Excluir"].setEnabled(context is None or context.has_permission("document.delete"))
         self.action_buttons["Novo"].setEnabled(context is None or context.has_permission("document.create"))
-        self.action_buttons["Favorito"].setEnabled(can_update)
+        self.action_buttons["Favorito"].setEnabled(can_favorite)
         can_tools = context is None or context.has_permission("tools.use")
         for action in self.more_tools_actions:
             action.setVisible(can_tools)
-        self.more_tools_actions[1].setEnabled(can_update)
-        self.more_tools_actions[2].setEnabled(can_update)
-        self.more_tools_actions[3].setEnabled(can_update)
+        self.more_tools_actions[1].setEnabled(context is None or context.has_permission("document.open"))
+        self.more_tools_actions[2].setEnabled(can_tools)
+        self.more_tools_actions[3].setEnabled(can_tools)
         for name in ("Scanner", "PDF Tools", "Converter"):
             self.action_buttons[name].setEnabled(can_tools)
         self.btn_new_folder.setEnabled(can_folder)
-        self.btn_rename_folder.setEnabled(can_folder)
-        self.btn_delete_folder.setEnabled(can_folder)
+        self.btn_rename_folder.setEnabled(can_rename_folder)
+        self.btn_delete_folder.setEnabled(can_delete_folder)
         self.btn_edit_organization.setEnabled(can_organization)
         self.btn_delete_organization.setEnabled(can_organization)
         self.transport_action.setEnabled(
@@ -1102,6 +1105,7 @@ class DocumentView(QWidget):
     def _show_document_context_menu(self,position):
         menu=QMenu(self); document_id=self.selected_document_id(); trash=getattr(self,"_current_scope","documents")=="trash"
         can_update = self._context is None or self._context.has_permission("document.update")
+        can_delete = self._context is None or self._context.has_permission("document.delete")
         can_create = self._context is None or self._context.has_permission("document.create")
         if document_id is not None:
             menu.addAction("Exportar cópia…",lambda:self.document_export_requested.emit(document_id))
@@ -1109,21 +1113,21 @@ class DocumentView(QWidget):
             copy_action = menu.addAction(IconProvider.icon("copy"),"Copiar",lambda:self.copy_requested.emit(document_id))
             copy_action.setShortcut(QKeySequence.StandardKey.Copy)
             if trash:
-                menu.addAction(IconProvider.icon("restore"),"Restaurar",lambda:self.restore_requested.emit(document_id)).setEnabled(can_update)
+                menu.addAction(IconProvider.icon("restore"),"Restaurar",lambda:self.restore_requested.emit(document_id)).setEnabled(can_delete)
                 delete_action = menu.addAction(IconProvider.icon("action_trash"),"Excluir definitivamente",lambda:self.permanent_delete_requested.emit(document_id))
                 delete_action.setShortcut(QKeySequence(Qt.Key.Key_Delete))
-                delete_action.setEnabled(can_update)
+                delete_action.setEnabled(can_delete)
             else:
                 rename_action = menu.addAction(IconProvider.icon("edit"),"Renomear",lambda:self.rename_document_requested.emit(document_id))
                 rename_action.setShortcut(QKeySequence(Qt.Key.Key_F2))
                 rename_action.setEnabled(can_update)
                 delete_action = menu.addAction(IconProvider.icon("action_trash"),"Mover para lixeira",lambda:self.delete_requested.emit(document_id))
                 delete_action.setShortcut(QKeySequence(Qt.Key.Key_Delete))
-                delete_action.setEnabled(can_update)
+                delete_action.setEnabled(can_delete)
         paste_action = menu.addAction(IconProvider.icon("paste"),"Colar",self.paste_requested.emit)
         paste_action.setShortcut(QKeySequence.StandardKey.Paste)
         paste_action.setEnabled(can_create)
-        if trash: menu.addSeparator(); menu.addAction(IconProvider.icon("action_trash"),"Esvaziar lixeira",self.empty_trash_requested.emit).setEnabled(can_update)
+        if trash: menu.addSeparator(); menu.addAction(IconProvider.icon("action_trash"),"Esvaziar lixeira",self.empty_trash_requested.emit).setEnabled(can_delete)
         menu.exec(self.documents_table.viewport().mapToGlobal(position))
 
     def _setup_document_shortcuts(self) -> None:
@@ -1157,8 +1161,8 @@ class DocumentView(QWidget):
 
     def _delete_from_keyboard(self) -> None:
         document_id = self.selected_document_id()
-        can_update = self._context is None or self._context.has_permission("document.update")
-        if document_id is None or not can_update:
+        can_delete = self._context is None or self._context.has_permission("document.delete")
+        if document_id is None or not can_delete:
             return
         if getattr(self, "_current_scope", "documents") == "trash":
             self.permanent_delete_requested.emit(document_id)
@@ -1177,13 +1181,14 @@ class DocumentView(QWidget):
     def _update_more_menu(self) -> None:
         selected = self.selected_document_id() is not None
         can_update = self._context is None or self._context.has_permission("document.update")
+        can_delete = self._context is None or self._context.has_permission("document.delete")
         can_create = self._context is None or self._context.has_permission("document.create")
         trash = getattr(self, "_current_scope", "documents") == "trash"
         self.more_document_audit.setEnabled(selected)
         self.more_copy_action.setEnabled(selected)
         self.more_paste_action.setEnabled(can_create)
         self.more_rename_action.setEnabled(selected and can_update and not trash)
-        self.more_trash_action.setEnabled(selected and can_update and not trash)
+        self.more_trash_action.setEnabled(selected and can_delete and not trash)
         logical_folder = (
             self.selected_folder_id() is not None
             and getattr(self, "_current_scope", "documents") in {"documents", "folders"}

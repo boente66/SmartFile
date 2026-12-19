@@ -128,7 +128,7 @@ class DocumentPattern:
             obj = json.loads(source, object_pairs_hook=_unique, parse_constant=_constant)
         except (ValueError, RecursionError) as exc:
             raise PatternError(f"JSON inválido: {exc}") from exc
-        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation",))
+        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation", "presentation"))
         if not isinstance(obj["name"], str) or not obj["name"].strip() or len(obj["name"]) > 100:
             _fail("Nome do padrão inválido.")
         if type(obj["version"]) is not int or not 1 <= obj["version"] <= 2147483647:
@@ -195,11 +195,69 @@ class DocumentPattern:
                 _fail("Booleanos aceitam apenas igualdade e diferença.")
             if not isinstance(rule.get("message", ""), str) or len(rule.get("message", "")) > 500:
                 _fail("Mensagem de validação inválida.")
+        presentation = obj.get("presentation", {})
+        _keys(presentation, (), ("name", "document_title_template", "fields", "field_order"))
+        if "name" in presentation and (not isinstance(presentation["name"], str)
+                                        or not presentation["name"].strip()
+                                        or len(presentation["name"]) > 120):
+            _fail("Nome amigável do padrão inválido.")
+        if "document_title_template" in presentation:
+            template = presentation["document_title_template"]
+            if not isinstance(template, str) or not template.strip() or len(template) > 255:
+                _fail("Modelo do título amigável inválido.")
+            tokens = re.findall(r"\{([^{}]+)\}", template)
+            if any(token not in definitions for token in tokens) or template.count("{") != len(tokens) or template.count("}") != len(tokens):
+                _fail("O título amigável contém referências de campo inválidas.")
+        configured_fields = presentation.get("fields", {})
+        if not isinstance(configured_fields, dict) or len(configured_fields) > MAX_FIELDS:
+            _fail("Configuração de apresentação dos campos inválida.")
+        allowed_config = {"label", "visible", "editable", "fixed_value", "default_value",
+                          "help_text", "validation_message", "value_labels", "searchable"}
+        for key, config in configured_fields.items():
+            if key not in definitions:
+                _fail("A apresentação aponta para um campo inexistente.")
+            _keys(config, (), allowed_config)
+            if "label" in config and (not isinstance(config["label"], str)
+                                      or not config["label"].strip() or len(config["label"]) > 100):
+                _fail(f"{key}: rótulo amigável inválido.")
+            for flag in ("visible", "editable", "searchable"):
+                if flag in config and type(config[flag]) is not bool:
+                    _fail(f"{key}: configuração {flag} deve ser booleana.")
+            if "help_text" in config and (not isinstance(config["help_text"], str) or len(config["help_text"]) > 500):
+                _fail(f"{key}: texto de orientação inválido.")
+            if "validation_message" in config and (not isinstance(config["validation_message"], str) or len(config["validation_message"]) > 500):
+                _fail(f"{key}: mensagem de validação inválida.")
+            if "fixed_value" in config and "default_value" in config:
+                _fail(f"{key}: informe valor fixo ou predefinido, não ambos.")
+            fixed = config.get("fixed_value", config.get("default_value"))
+            if fixed is not None:
+                if not isinstance(fixed, str):
+                    _fail(f"{key}: valores de apresentação devem ser segmentos de texto.")
+                value = _convert(fixed, definitions[key])
+                constraint = constraints[key]
+                if "allowed_values" in constraint and value not in constraint["allowed_values"]:
+                    _fail(f"{key}: valor predefinido não permitido.")
+            if config.get("visible", True) is False and fixed is None:
+                _fail(f"{key}: campos ocultos precisam de valor fixo ou predefinido.")
+            if config.get("editable", True) is False and fixed is None:
+                _fail(f"{key}: campos somente leitura precisam de valor fixo ou predefinido.")
+            labels = config.get("value_labels", {})
+            if not isinstance(labels, dict) or len(labels) > 1024 or any(
+                not isinstance(label, str) or len(label) > 100 for label in labels.values()
+            ):
+                _fail(f"{key}: rótulos para valores técnicos inválidos.")
+            if labels and "allowed_values" not in constraints[key]:
+                _fail(f"{key}: rótulos de valores exigem valores permitidos.")
+        order = presentation.get("field_order", list(definitions))
+        if (not isinstance(order, list) or len(order) != len(definitions)
+                or set(order) != set(definitions) or len(set(order)) != len(order)):
+            _fail("A ordem de apresentação precisa listar cada campo uma única vez.")
         self.name, self.version, self.separator = obj["name"], obj["version"], sep
         self.fields = MappingProxyType(definitions)
         self.classification = tuple(keys)
         self._constraints = constraints
         self._rules = tuple(MappingProxyType(r.copy()) for r in rules)
+        self.presentation = presentation
 
     def _check(self, name, value):
         if value is None:

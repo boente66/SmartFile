@@ -18,7 +18,25 @@ O Studio aplica a linguagem do usuário gravada em `user_preferences` (`pt_BR`, 
 
 O registro documental conserva o código original, o identificador e versão do padrão, índices, metadados, origem dos índices, pasta, ator e timestamp. O vínculo `ON DELETE RESTRICT` mantém a referência histórica. Documentos classificados devem continuar na pasta registrada; alterações futuras de padrões não reescrevem seu snapshot.
 
-A migração do Studio usa o schema 32. Ela preserva as migrações 29 (preferências), 30 (departamentos) e 31 (rascunhos isolados) e acrescenta padrões publicados e classificações. A atualização de um banco v31 mantém seus rascunhos.
+A migração do Studio introduziu padrões publicados no schema 32 e snapshots de vínculos no schema 34. O schema 36 adiciona, sem reescrever snapshots existentes, a lista de chaves pesquisáveis. Migrações 29–35 (preferências, departamentos, rascunhos e temas) continuam compondo a cadeia incremental.
+
+## Formulário e pesquisa
+
+O objeto opcional `presentation` permite definir `name`, `document_title_template`, `field_order` e configurações por campo (`label`, `visible`, `editable`, `fixed_value`, `default_value`, `help_text`, validação, rótulos de enum e `searchable`). Valores fixos e ocultos são validados pelo mesmo motor do código documental. A inclusão cria o documento e seu snapshot na transação local; a tela de detalhes apresenta apenas campos visíveis da versão associada. Título e código original e campos explicitamente pesquisáveis participam da busca inteligente, sempre limitados à organização corrente. Campos ocultos são excluídos da busca por padrão explícito de segurança.
+
+## Matriz operacional
+
+| Perfil | Consultar/abrir | Importar | Favoritar | Renomear, mover ou editar metadados | Excluir/restaurar | Pastas e Studio |
+|---|---:|---:|---:|---:|---:|---|
+| OWNER/ADMIN organizacional | Sim | Sim | Sim | Conforme `document.update` | Conforme `document.delete` | Administração organizacional |
+| EDITOR | Sim | Sim | Sim | Não | Não | Sem administração de pastas ou Studio |
+| VIEWER | Sim | Não | Não | Não | Não | Sem administração |
+
+Serviços repetem as verificações, revalidam associação/estado da sessão e papel atual. A matriz descreve permissões do aplicativo; não representa proteção contra cópia ou alteração direta no sistema operacional.
+
+## Limites de segurança de armazenamento
+
+O SmartFile mantém arquivos em armazenamento gerenciado e registra integridade por hash, mas a proteção contra um usuário do sistema operacional que tenha acesso ao diretório depende das permissões NTFS/POSIX, da conta de serviço e da política de backup/EDR implantadas. Sincronização remota tem estados e falhas externos; homologação com contas de teste continua necessária. O aplicativo não promete impedir alterações externas ao processo.
 
 ## Execução local
 

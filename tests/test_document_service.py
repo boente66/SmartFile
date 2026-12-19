@@ -163,3 +163,122 @@ def test_empty_trash_discards_cloud_jobs_for_every_deleted_document(tmp_path: Pa
     assert service.empty_trash() == 2
     assert service.database.fetch_one("SELECT id FROM sync_jobs LIMIT 1") is None
     assert all(service.get_document(document.id) is None for document in documents)
+
+
+def test_classified_documents_block_permanent_deletion_without_partial_trash_cleanup(tmp_path: Path):
+    import hashlib
+    import json
+    from app.errors.persistence_exceptions import InvalidDocumentError
+
+    service = DocumentService(db_path=str(tmp_path / "classified-trash.db"))
+    organization_id = service.active_organization_id
+    source = tmp_path / "classified.txt"
+    source.write_text("classified", encoding="utf-8")
+    classified = service.import_document(str(source))
+    second_source = tmp_path / "ordinary.txt"
+    second_source.write_text("ordinary", encoding="utf-8")
+    ordinary = service.import_document(str(second_source))
+    definition = json.dumps({"historical": True}, sort_keys=True)
+    pattern = service.database.execute_query(
+        """INSERT INTO document_patterns(
+               organization_id,pattern_key,version,definition_json,definition_sha256,
+               status,published_at) VALUES (?,?,?,?,?,'INACTIVE','2026-12-19T00:00:00Z')""",
+        (organization_id, "historical.pattern", 1, definition,
+         hashlib.sha256(definition.encode()).hexdigest()),
+    )
+    service.database.execute_query(
+        """INSERT INTO document_classifications(
+               document_id,organization_id,original_code,pattern_id,pattern_version,
+               indices_json,metadata_json,index_origins_json,destination_folder_id,created_at)
+           VALUES (?,?,?, ?,1,'{}','{}','{}',1,'2026-12-19T00:00:00Z')""",
+        (classified.id, organization_id, "TEST_CODE", pattern.lastrowid),
+    )
+    service.delete_document(classified.id)
+    service.delete_document(ordinary.id)
+
+    with pytest.raises(InvalidDocumentError, match="snapshot de classificação imutável"):
+        service.permanently_delete_document(classified.id)
+    with pytest.raises(InvalidDocumentError, match="Nenhum item foi removido"):
+        service.empty_trash()
+    assert service.get_document(classified.id).status == "TRASHED"
+    assert service.get_document(ordinary.id).status == "TRASHED"
+    assert Path(classified.storage_path).is_file()
+    assert Path(ordinary.storage_path).is_file()
+
+
+def test_editor_can_import_but_cannot_mutate_catalog_or_folders(tmp_path: Path):
+    from app.auth.session_context import SessionContext
+    from app.database.database import Database
+    from app.errors.auth_exceptions import AuthenticationError
+    from app.repositories.organization_member_repository import OrganizationMemberRepository
+    from app.repositories.user_repository import UserRepository
+    from app.services.auth_service import AuthService
+    from app.services.member_service import MemberService
+    from app.models.user_model import UserModel
+    from app.models.registration_request import RegistrationRequest
+    from datetime import datetime, timedelta, timezone
+
+    database = Database(str(tmp_path / "editor.db"))
+    owner_auth = AuthService(database)
+    owner_auth.register_first_user(RegistrationRequest(
+        display_name="Owner", username="owner", email="owner@example.test",
+        phone=None, password="senha-segura", password_confirmation="senha-segura",
+        template_code="BUSINESS", usage_type="ORGANIZATION", profile_code="BUSINESS",
+    ))
+    organization_id = owner_auth.session_context.active_organization.id
+    editor, _ = MemberService(database, owner_auth.session_context).create_user(
+        organization_id, "Editor", "editor", "senha-temporaria", role="EDITOR"
+    )
+    context = SessionContext()
+    context.database = database
+    now = datetime.now(timezone.utc)
+    session_id = database.execute_query(
+        "INSERT INTO sessions(user_id,created_at,expires_at) VALUES (?,?,?)",
+        (editor.id, now.isoformat(), (now + timedelta(hours=1)).isoformat()),
+    ).lastrowid
+    context.login(
+        UserModel.from_entity(UserRepository(database=database).find_by_id(editor.id)),
+        session_id,
+        owner_auth.session_context.active_organization,
+        OrganizationMemberRepository(database=database).find_by_user(editor.id),
+    )
+    service = DocumentService(database=database, session_context=context)
+    source = tmp_path / "documento.pdf"
+    source.write_bytes(b"dados de teste")
+    document = service.import_document(str(source))
+
+    assert document.organization_id == organization_id
+    assert service.toggle_favorite(document.id).favorite is True
+    for operation in (
+        lambda: service.rename_document(document.id, "alterado.pdf"),
+        lambda: service.update_metadata(document.id, description="alterado"),
+        lambda: service.move_document(document.id, None),
+        lambda: service.delete_document(document.id),
+        lambda: service.restore_document(document.id),
+        lambda: service.permanently_delete_document(document.id),
+        lambda: service.folder_service.create(organization_id, "Administrativa"),
+        lambda: service.folder_service.rename(organization_id, 1, "Alterada"),
+        lambda: service.folder_service.delete(organization_id, 1),
+    ):
+        with pytest.raises(AuthenticationError):
+            operation()
+
+    assert service.get_document(document.id).status == "ACTIVE"
+    assert database.fetch_one(
+        "SELECT id FROM folders WHERE organization_id=? AND name='Administrativa'",
+        (organization_id,),
+    ) is None
+    database.execute_query(
+        "UPDATE organization_members SET role='VIEWER' WHERE organization_id=? AND user_id=?",
+        (organization_id, editor.id),
+    )
+    with pytest.raises(AuthenticationError, match="Permissão insuficiente"):
+        service.import_document(str(source))
+    database.execute_query(
+        "UPDATE organization_members SET status='INACTIVE' WHERE organization_id=? AND user_id=?",
+        (organization_id, editor.id),
+    )
+    with pytest.raises(AuthenticationError, match="removido ou desativado"):
+        service.import_document(str(source))
+    owner_auth.logout()
+    database.close()

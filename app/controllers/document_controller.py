@@ -282,7 +282,7 @@ class DocumentController:
             else:
                 add_document = lambda progress, cancelled: self.pattern_service.add_document(
                     org_id, values["code"], source, sync_cloud=values["sync_cloud"],
-                    cancelled=cancelled)
+                    cancelled=cancelled, title=values.get("friendly_title"))
             worker = FileOperationWorker(
                 add_document, audit_actor=actor)
             self._import_worker = worker
@@ -391,6 +391,11 @@ class DocumentController:
         document = self.service.get_document(document_id)
         self.view.show_document_details(document)
         if document is not None:
+            self.view.details.set_classification(
+                self.pattern_service.document_presentation(
+                    self.service.active_organization_id, document_id,
+                )
+            )
             self.view.details.set_replicas(self.service.document_replicas(document_id))
 
     def on_folder_selected(self, folder_id):
@@ -443,7 +448,9 @@ class DocumentController:
             QMessageBox.information(self.view, "Pastas", "Selecione uma pasta para excluir.")
             return
         answer = QMessageBox.question(
-            self.view, "Excluir pasta", "Excluir esta pasta lógica e suas subpastas?"
+            self.view,
+            "Excluir pasta",
+            "Excluir esta pasta lógica e suas subpastas? Documentos sem classificação serão movidos para a raiz da organização. A exclusão será bloqueada se houver documentos classificados ou padrões/rascunhos dependentes.",
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -1030,7 +1037,7 @@ class DocumentController:
 
         try:
             if self.session_context:
-                self.session_context.require_permission("document.update")
+                self.session_context.require_permission("document.delete")
             deleted = self.service.delete_document(document_id)
             if deleted:
                 self.view.set_status("Documento movido para a lixeira")
