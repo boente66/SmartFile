@@ -422,6 +422,12 @@ class DocumentService:
     @document_mutation
     def restore_document(self, document_id: int) -> DocumentModel:
         self._require("document.delete")
+        purged = self.database.fetch_one(
+            "SELECT purged_at FROM documents WHERE id=? AND organization_id=?",
+            (document_id, self.active_organization_id),
+        )
+        if purged and purged["purged_at"]:
+            raise InvalidDocumentError("O conteúdo foi excluído permanentemente; o snapshot de classificação foi preservado.")
         if not self.document_repository.restore(document_id, self.active_organization_id):
             raise InvalidDocumentError("Documento não encontrado.")
         restored = self.document_repository.find_by_id(document_id, self.active_organization_id)
@@ -495,13 +501,16 @@ class DocumentService:
         entity = self.document_repository.find_by_id(document_id, self.active_organization_id)
         if entity is None or entity.status != "TRASHED":
             return False
-        if self.database.fetch_one(
+        classification = self.database.fetch_one(
             "SELECT 1 FROM document_classifications WHERE document_id=? AND organization_id=?",
             (document_id, self.active_organization_id),
-        ):
-            raise InvalidDocumentError(
-                "A exclusão definitiva está bloqueada: o documento mantém um snapshot de classificação imutável."
-            )
+        )
+        purged_at = self.database.fetch_one(
+            "SELECT purged_at FROM documents WHERE id=? AND organization_id=?",
+            (document_id, self.active_organization_id),
+        )
+        if purged_at and purged_at["purged_at"]:
+            return False
         quarantine: Path | None = None
         original_storage: Path | None = None
         if entity.managed and entity.storage_path:
@@ -519,9 +528,23 @@ class DocumentService:
                 self._record_history(
                     document_id,
                     "PERMANENT_DELETE",
-                    f"Documento excluído permanentemente: {entity.name}",
+                    (f"Conteúdo excluído permanentemente; snapshot imutável preservado: {entity.name}"
+                     if classification else f"Documento excluído permanentemente: {entity.name}"),
                 )
-                deleted = self.document_repository.hard_delete(document_id, self.active_organization_id)
+                if classification:
+                    self.document_repository._discard_sync_jobs(document_id)
+                    cursor = self.database.connect().execute(
+                        """UPDATE documents SET path=?,source_path=NULL,storage_path=NULL,
+                               internal_name=NULL,managed=0,size=0,favorite=0,
+                               cloud_status='LOCAL_ONLY',cloud_provider=NULL,remote_id=NULL,
+                               remote_version=NULL,last_synced_at=NULL,purged_at=?,updated_at=?
+                           WHERE id=? AND organization_id=? AND status='TRASHED' AND purged_at IS NULL""",
+                        (f"purged://{entity.public_uuid}", self._now(), self._now(),
+                         document_id, self.active_organization_id),
+                    )
+                    deleted = cursor.rowcount > 0
+                else:
+                    deleted = self.document_repository.hard_delete(document_id, self.active_organization_id)
                 if deleted and entity.managed:
                     self.storage_quota_service.release_used(entity.organization_id, entity.size)
         except Exception:
@@ -543,15 +566,6 @@ class DocumentService:
     def empty_trash(self) -> int:
         self._require("document.delete")
         documents = self.document_repository.find_trashed(self.active_organization_id)
-        classified = [document.id for document in documents if self.database.fetch_one(
-            "SELECT 1 FROM document_classifications WHERE document_id=? AND organization_id=?",
-            (document.id, self.active_organization_id),
-        )]
-        if classified:
-            raise InvalidDocumentError(
-                "A lixeira não foi esvaziada: existem documentos classificados com snapshots imutáveis. "
-                "Nenhum item foi removido."
-            )
         count = 0
         for document in documents:
             if self.permanently_delete_document(document.id):

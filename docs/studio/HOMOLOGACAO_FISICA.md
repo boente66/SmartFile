@@ -130,7 +130,7 @@ Este roteiro começa somente depois dos testes automatizados. Registre os result
 - **Objetivo:** confirmar as permissões EDITOR/VIEWER e os bloqueios de integridade em instalação real.
 - **Pré-requisitos:** banco de homologação restaurável, OWNER/ADMIN, EDITOR e VIEWER de teste.
 - **Passo a passo:** como EDITOR, tente importar e favoritar; em seguida tente editar metadados, renomear, mover, excluir/restaurar documentos e criar/excluir pastas. Repita ações proibidas pela interface e por chamadas de serviço controladas no ambiente de homologação. Tente excluir destino usado por padrão publicado e excluir permanentemente documento classificado. Repita com VIEWER e após revogar papel/sessão.
-- **Resultado esperado:** apenas importação e favorito permitidos ao EDITOR; exclusões classificadas e destinos dependentes bloqueados antes de efeitos parciais; sessão revogada não mantém acesso.
+- **Resultado esperado:** apenas importação e favorito permitidos ao EDITOR; destinos dependentes não podem ser removidos; exclusão definitiva remove conteúdo local classificado, mantém o snapshot de rastreabilidade e retira o tombstone da lixeira; sessão revogada não mantém acesso.
 - **Resultado observado:** cenários automatizados cobrem esses casos em banco temporário; instalação física ainda não avaliada.
 - **Evidência necessária:** papéis, IDs fictícios e logs/capturas sem conteúdo documental real.
 - **Responsável:** responsável pelo SmartFile.

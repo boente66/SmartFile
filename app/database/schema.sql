@@ -424,6 +424,7 @@ CREATE TABLE IF NOT EXISTS documents (
     ,tags TEXT
     ,document_date TEXT
     ,notes TEXT
+    ,purged_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS storage_plans (

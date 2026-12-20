@@ -105,7 +105,7 @@ Padrões publicados são interpretados dentro do escopo da organização. Se mai
 
 ## Compatibilidade e preservação
 
-Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema; v36 acrescenta campos pesquisáveis com padrão vazio para classificações existentes. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md), o [relatório da issue #12](studio/RELATORIO_ISSUE_12.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
+Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema; v36 acrescenta campos pesquisáveis com padrão vazio para classificações existentes; v37 registra purga de conteúdo sem apagar a classificação imutável. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md), o [relatório da issue #12](studio/RELATORIO_ISSUE_12.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
 
 ## Execução e contribuição
 

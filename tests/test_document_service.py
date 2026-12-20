@@ -165,7 +165,7 @@ def test_empty_trash_discards_cloud_jobs_for_every_deleted_document(tmp_path: Pa
     assert all(service.get_document(document.id) is None for document in documents)
 
 
-def test_classified_documents_block_permanent_deletion_without_partial_trash_cleanup(tmp_path: Path):
+def test_classified_documents_purge_content_and_preserve_snapshot_during_trash_cleanup(tmp_path: Path):
     import hashlib
     import json
     from app.errors.persistence_exceptions import InvalidDocumentError
@@ -196,14 +196,17 @@ def test_classified_documents_block_permanent_deletion_without_partial_trash_cle
     service.delete_document(classified.id)
     service.delete_document(ordinary.id)
 
-    with pytest.raises(InvalidDocumentError, match="snapshot de classificação imutável"):
-        service.permanently_delete_document(classified.id)
-    with pytest.raises(InvalidDocumentError, match="Nenhum item foi removido"):
-        service.empty_trash()
+    assert service.permanently_delete_document(classified.id) is True
+    assert service.empty_trash() == 1
     assert service.get_document(classified.id).status == "TRASHED"
-    assert service.get_document(ordinary.id).status == "TRASHED"
-    assert Path(classified.storage_path).is_file()
-    assert Path(ordinary.storage_path).is_file()
+    assert service.database.fetch_one("SELECT purged_at FROM documents WHERE id=?", (classified.id,))["purged_at"]
+    assert service.database.fetch_one("SELECT 1 FROM document_classifications WHERE document_id=?", (classified.id,))
+    assert not Path(classified.storage_path).exists()
+    assert service.get_document(ordinary.id) is None
+    assert not Path(ordinary.storage_path).exists()
+    assert service.document_repository.find_trashed(organization_id) == []
+    with pytest.raises(InvalidDocumentError, match="snapshot de classificação foi preservado"):
+        service.restore_document(classified.id)
 
 
 def test_editor_can_import_but_cannot_mutate_catalog_or_folders(tmp_path: Path):

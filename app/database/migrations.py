@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 36
+CURRENT_SCHEMA_VERSION = 37
 GIB = 1024 ** 3
 
 
@@ -1812,6 +1812,11 @@ def _upgrade_searchable_classifications_v36(connection):
     if 'searchable_fields_json' not in _columns(connection, 'document_classifications'):
         connection.execute("ALTER TABLE document_classifications ADD COLUMN searchable_fields_json TEXT NOT NULL DEFAULT '[]'")
 
+def _upgrade_classified_document_purge_v37(connection):
+    """Track irreversible file-content removal while retaining immutable snapshots."""
+    if 'purged_at' not in _columns(connection, 'documents'):
+        connection.execute("ALTER TABLE documents ADD COLUMN purged_at TEXT")
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1888,6 +1893,8 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 _upgrade_theme_choices_v35(connection)
             if current < 36:
                 _upgrade_searchable_classifications_v36(connection)
+            if current < 37:
+                _upgrade_classified_document_purge_v37(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

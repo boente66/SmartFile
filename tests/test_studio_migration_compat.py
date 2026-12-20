@@ -26,7 +26,7 @@ def test_v31_draft_data_survives_studio_publication_migration(tmp_path):
           VALUES (1,'Rescisão','{"fields": []}','{}',3,'2026-12-13T12:00:00Z');
         PRAGMA user_version=31;
     """)
-    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 36
+    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 37
     draft = connection.execute("SELECT organization_id,name,pattern_json,bindings_json,revision FROM studio_drafts").fetchone()
     assert draft == (1,"Rescisão",'{"fields": []}','{}',3)
     assert connection.execute("SELECT COUNT(*) FROM document_patterns").fetchone()[0] == 0
@@ -50,7 +50,7 @@ def test_v33_published_patterns_survive_routing_snapshot_migration(tmp_path):
         PRAGMA user_version=33;
     """)
 
-    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 36
+    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 37
     assert connection.execute(
         "SELECT organization_id,pattern_key,version,definition_json,status FROM document_patterns"
     ).fetchone() == (1, "hr.dismissal", 3, '{"folder_id":25,"fields":[]}', "ACTIVE")
@@ -73,7 +73,7 @@ def test_v34_theme_choice_migration_preserves_preference_rows(tmp_path):
         PRAGMA user_version=34;
     """)
 
-    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 36
+    assert migrate(connection, SCHEMA_PATH) == CURRENT_SCHEMA_VERSION == 37
     assert connection.execute(
         "SELECT user_id,language,theme,accent_color FROM user_preferences"
     ).fetchone() == (4, "es", "dark", "violet")

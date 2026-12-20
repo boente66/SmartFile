@@ -228,7 +228,7 @@ class DocumentRepository(BaseRepository):
     def find_trashed(self, organization_id: int) -> list[DocumentEntity]:
         return self._entities(
             """
-            SELECT * FROM documents WHERE status = 'TRASHED' AND organization_id = ?
+            SELECT * FROM documents WHERE status = 'TRASHED' AND purged_at IS NULL AND organization_id = ?
             ORDER BY updated_at DESC, id DESC
             """,
             (organization_id,),

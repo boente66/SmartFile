@@ -18,7 +18,9 @@ O Studio aplica a linguagem do usuário gravada em `user_preferences` (`pt_BR`, 
 
 O registro documental conserva o código original, o identificador e versão do padrão, índices, metadados, origem dos índices, pasta, ator e timestamp. O vínculo `ON DELETE RESTRICT` mantém a referência histórica. Documentos classificados devem continuar na pasta registrada; alterações futuras de padrões não reescrevem seu snapshot.
 
-A migração do Studio introduziu padrões publicados no schema 32 e snapshots de vínculos no schema 34. O schema 36 adiciona, sem reescrever snapshots existentes, a lista de chaves pesquisáveis. Migrações 29–35 (preferências, departamentos, rascunhos e temas) continuam compondo a cadeia incremental.
+Na exclusão definitiva de item classificado, o aplicativo apaga o arquivo gerenciado e marca o registro documental como conteúdo purgado (`purged_at`), mantendo o snapshot classificatório imutável ligado ao tombstone. O tombstone sai da lixeira e não pode ser restaurado. Para conteúdo não classificado, mantém-se a exclusão física anterior do registro. Arquivos fora do armazenamento gerenciado não são apagados pelo SmartFile. Exclusão de objetos remotos segue o fluxo próprio do provedor e requer validação no H-11.
+
+A migração do Studio introduziu padrões publicados no schema 32 e snapshots de vínculos no schema 34. O schema 36 adiciona, sem reescrever snapshots existentes, a lista de chaves pesquisáveis; o schema 37 adiciona o timestamp de purga. Migrações 29–35 (preferências, departamentos, rascunhos e temas) continuam compondo a cadeia incremental.
 
 ## Formulário e pesquisa
 
