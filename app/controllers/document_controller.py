@@ -932,11 +932,22 @@ class DocumentController:
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
     def on_permanent_delete_document(self,document_id):
         if QMessageBox.question(self.view,"Excluir definitivamente","O conteúdo será removido permanentemente. Se houver classificação, o snapshot imutável continuará preservado para rastreabilidade. Continuar?")!=QMessageBox.StandardButton.Yes:return
-        try:self.service.permanently_delete_document(document_id); self._refresh_documents(); self._notify_transport_jobs()
+        try:
+            self.service.permanently_delete_document(document_id)
+            # A exclusão pode ser disparada por uma QAction dentro do menu de contexto.
+            # Recriar as linhas da tabela antes de QMenu.exec() retornar pode encerrar
+            # o processo Qt ao destruir os itens ainda usados pelo menu.
+            QTimer.singleShot(0, self._refresh_documents)
+            self._notify_transport_jobs()
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
     def on_empty_trash(self):
         if QMessageBox.question(self.view,"Esvaziar lixeira","Excluir permanentemente o conteúdo de todos os itens da lixeira? Snapshots imutáveis de classificação serão preservados.")!=QMessageBox.StandardButton.Yes:return
-        try:count=self.service.empty_trash(); self._refresh_documents(); self.view.set_status(f"Lixeira esvaziada: {count} documento(s)"); self._notify_transport_jobs()
+        try:
+            count=self.service.empty_trash()
+            # Adia a reconstrução da tabela até o menu de contexto ser fechado.
+            QTimer.singleShot(0, self._refresh_documents)
+            self.view.set_status(f"Lixeira esvaziada: {count} documento(s)")
+            self._notify_transport_jobs()
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
 
     def on_recalculate_storage(self):
