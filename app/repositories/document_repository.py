@@ -235,7 +235,9 @@ class DocumentRepository(BaseRepository):
         )
 
     def exists_checksum(self, checksum: str, organization_id: int | None = None) -> bool:
-        query = "SELECT 1 FROM documents WHERE checksum = ?"
+        # Records in the trash must not block a fresh import. The duplicate
+        # guard applies to documents that are currently part of the GED.
+        query = "SELECT 1 FROM documents WHERE checksum = ? AND status = 'ACTIVE'"
         params: list[object] = [checksum]
         if organization_id is not None:
             query += " AND organization_id = ?"
