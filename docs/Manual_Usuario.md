@@ -1,6 +1,6 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 2.2 — inclusão documental e capturas recentes revisadas
+**Versão do manual:** 2.3 — solicitações, entregas, visualização PDF e assinaturas
 
 **Atualizado em:** 23/12/2026
 
@@ -544,6 +544,8 @@ Ele não substitui a sincronização em nuvem nem o transporte NAS empresarial.
 
 ### Etapas e atalhos do painel
 
+![Solicitações e Entregas — criação e atendimento de pedidos com dados fictícios](./images/solicitacoes/solicitacao-documentos.png)
+
 
 
 As etapas **Entrada**, **Atendimento**, **Preparação**, **Entrega** e
@@ -559,6 +561,58 @@ usar **Preparar entrega da solicitação**. Marcar atendida não prova a entrega
 As opções **Som para novas solicitações** e **Animação para novas solicitações**
 controlam avisos de novos pedidos. Desmarcá-las não impede o recebimento.
 Selecione **Atualizar** para consultar novamente a fila.
+
+### Passo a passo do atendimento
+
+**Quem solicita:**
+
+1. Abra **Solicitações e Entregas** e deixe a etapa **Entrada** selecionada.
+2. Em **Documento solicitado**, escreva um título claro, por exemplo
+   `Comprovante de endereço`. Em **Descrição**, diga o formato, período ou
+   finalidade necessária; não inclua senha ou dado sigiloso que não seja preciso.
+3. Selecione um membro ativo em **Responsável**. Se ninguém for escolhido, o
+   pedido fica sem responsável atribuído.
+4. Defina um prazo se o recurso de prazos estiver habilitado na organização.
+5. Clique em **Criar solicitação**. O item aparece na fila e em **Criadas por
+   mim**. Se a instalação de destino estiver offline, o pedido fica registrado
+   localmente e o estado da comunicação informa a indisponibilidade.
+
+**Quem atende:**
+
+1. Abra o pedido em **Entrada** e confira título, descrição e prazo.
+2. No seletor ao lado de **Atualizar estado**, escolha **Iniciar atendimento**
+   e clique em **Atualizar estado**. O pedido passa à etapa **Atendimento**.
+3. Localize ou importe o documento na organização correta. Confira se o arquivo
+   está legível, completo e corresponde ao pedido. Não substitua o original sem
+   necessidade.
+4. Selecione o pedido novamente, escolha **Marcar atendida** e clique em
+   **Atualizar estado**. Ele passa à etapa **Preparação**. Esse estado registra
+   que o material está pronto; ainda não significa que foi enviado.
+5. Na etapa **Preparação**, selecione o pedido e clique em **Preparar entrega da
+   solicitação**. A cesta fica associada ao solicitante e ao pedido.
+6. Clique em **Selecionar documentos**, marque os itens necessários e confirme
+   **Adicionar à cesta**. Confira a quantidade e o tamanho indicados.
+7. Confirme destinatário e instalação, escreva uma mensagem se ajudar o
+   solicitante e clique em **Enviar e gerar protocolo**.
+8. Acompanhe o envio em **Enviados**. O sistema só considera a transferência
+   concluída depois de receber e validar todos os arquivos pelo SHA-256. Em caso
+   de destinatário offline, o envio permanece em fila para nova tentativa.
+
+**Quem recebe:**
+
+1. Abra **Recebidos** e selecione o protocolo correspondente.
+2. Clique em **Visualizar** para abrir o PDF no leitor interno, em **Download**
+   para salvar uma cópia, ou em **Adicionar ao SmartFile** para importar o arquivo
+   para sua organização.
+3. Confira o remetente, o protocolo e o conteúdo. Depois, clique em **Confirmar
+   recebimento**. Essa confirmação conclui o protocolo e a solicitação ligada a
+   ele. **Visualizar** registra a abertura, mas não substitui a confirmação.
+4. Use **Ver comprovante** para consultar o recibo quando ele estiver disponível.
+
+As mudanças de estado são sequenciais: **Aberta → Em atendimento → Atendida →
+Em entrega → Entregue → Concluída**. Cancelamento só é permitido antes da
+conclusão. Uma solicitação vencida recebe indicação de atraso; o atraso não é um
+estado escolhido manualmente.
 
 ### Caso de uso: solicitar e receber um documento
 
@@ -597,6 +651,8 @@ Selecione **Atualizar** para consultar novamente a fila.
 5. Escolha o destinatário e a instalação SmartFile cadastrada.
 6. Informe uma mensagem opcional e envie. O protocolo é criado sem uma
    solicitação associada.
+
+![Cesta de entrega — itens, destinatário, instalação, mensagem e protocolo](./images/solicitacoes/cesta-entrega-documentos.png)
 
 ### Destinatário offline
 
@@ -663,11 +719,72 @@ criptográfica real no PDF.
 O original é preservado. A senha e a chave privada não são armazenadas. O suporte
 inicial é PAdES-B-B; não se deve considerar implementado certificado A3 ou PAdES-LT/LTA.
 
+![Visualizador PDF atual — página, miniatura, pesquisa e informações](./images/assinaturas/visualizador-pdf.png)
+
+![Janela de assinatura digital A1 — amostra fictícia, sem certificado real](./images/assinaturas/assinatura-digital-a1.png)
+
+#### Aplicar uma assinatura digital A1
+
+1. Abra o documento PDF que pode ser assinado e confira se está usando a cópia
+   correta. PDFs recebidos pelo protocolo também podem ser visualizados e
+   assinados depois de salvos/importados.
+2. No visualizador, clique em **Assinar digitalmente**. Essa ação fica
+   indisponível para o original canônico aberto em modo somente leitura.
+3. Clique em **Selecionar…** e escolha seu arquivo de certificado A1 `.pfx` ou
+   `.p12`. Informe a senha do certificado no campo **Senha**; não compartilhe
+   nem salve essa senha em outro campo.
+4. Preencha **Nome do assinante**. Motivo, localização e contato são opcionais.
+5. Selecione o perfil disponível, **PAdES-B-B**. Para carimbo de tempo, informe
+   somente uma URL RFC 3161 confiável; deixe em branco se não houver serviço
+   configurado.
+6. Para uma marca visível, marque **Criar campo visível**, escolha a página e
+   desenhe/ajuste a área no preview. Para assinatura sem marca visível, deixe a
+   opção desmarcada; a assinatura criptográfica continua sendo gravada no PDF.
+7. Confira **Saída**. O SmartFile sugere um novo nome terminado em
+   `_assinado.pdf`; escolha outro destino se necessário. Não use o mesmo caminho
+   do original.
+8. Selecione **OK** e aguarde a barra de progresso. Quando perguntado, escolha
+   se deseja importar o PDF assinado como um novo documento do SmartFile.
+9. Reabra o resultado ou use **Validar assinaturas** para inspecionar as
+   assinaturas detectadas e o estado informado pelo validador.
+
+Se o certificado estiver expirado, inválido ou com senha incorreta, a assinatura
+não será concluída. Uma assinatura pode ser criptograficamente válida e ainda
+assim exibir alerta sobre cadeia de confiança ou revogação; confira os detalhes
+da validação e a política da sua organização. O SmartFile não substitui a
+avaliação jurídica do certificado.
+
 ### Assinatura manuscrita eletrônica
 
 A assinatura manuscrita insere uma representação visual no documento. Ela não é
 equivalente a uma assinatura digital baseada em certificado e não oferece, sozinha,
 prova criptográfica de integridade.
+
+![Assinatura manuscrita — posicionamento visual em cópia fictícia](./images/assinaturas/assinatura-manuscrita-posicionamento.png)
+
+#### Aplicar uma marca manuscrita
+
+1. Abra o PDF e selecione **Assinatura manuscrita**.
+2. Na primeira etapa, desenhe a marca com mouse, toque ou caneta, ou use
+   **Importar imagem** para uma imagem PNG, JPEG ou WEBP. Prefira uma imagem
+   própria e autorizada.
+3. Ajuste espessura/cor se estiver desenhando. Use **Desfazer**, **Refazer** ou
+   **Limpar** para corrigir a marca.
+4. Clique em **Posicionar na página**. Na prévia, arraste ou redimensione a marca
+   para a área desejada e selecione a página correta.
+5. Informe o nome se desejar e marque a legenda para incluir nome, data e
+   “Assinado eletronicamente”. Confira **Novo PDF** e escolha uma saída diferente
+   do original.
+6. Opcionalmente, configure o QR de validação se a organização oferecer esse
+   serviço. O QR identifica um registro do original; ele não transforma a marca
+   manuscrita em assinatura criptográfica.
+7. Clique em **Salvar novo PDF**. Aguarde a conclusão e, se necessário, importe
+   o resultado como novo documento.
+
+Esta opção acrescenta uma imagem ao PDF. Ela não comprova identidade nem protege
+contra alterações. Alterar um PDF que já contém assinatura digital pode
+invalidar assinaturas existentes; preserve o original e faça qualquer alteração
+somente em uma cópia autorizada.
 
 ## 11. Nuvem
 
