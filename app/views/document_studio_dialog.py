@@ -594,14 +594,13 @@ class DocumentStudioDialog(QDialog):
                         if field.get("key", field.get("name")) not in classification_fields]
             self.result_fields.setRowCount(len(metadata))
             self.result_fields.setMaximumHeight(44 + max(1, len(metadata)) * 30)
-            label_map = {"matricula": "Matrícula", "descricao": "Descrição",
-                         "data_admissao": "Admissão", "data_demissao": "Demissão"}
             for row, field in enumerate(metadata):
-                key = field.get("key", field.get("name", ""))
-                label = label_map.get(key, field["label"])
-                self.result_fields.setItem(row, 0, QTableWidgetItem(label))
+                self.result_fields.setItem(row, 0, QTableWidgetItem(field["label"]))
                 self.result_fields.setItem(row, 1, QTableWidgetItem(str(field["value"])))
-            self.result_destination.setText(f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})")
+            destination = f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})"
+            if result.get("document_name"):
+                destination += f"\nNome gerado ({result['naming_locale']}): {result['document_name']}"
+            self.result_destination.setText(destination)
             origin_labels = {
                 key: self.folder_names.get(int(origin), origin)
                 if str(origin).isdigit() else origin

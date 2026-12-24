@@ -119,3 +119,21 @@ def test_invalid_semantic_definition():
            "classification": ["x"], "validation": [{"left": "x", "operator": "==", "right": "y"}]}
     with pytest.raises(PatternError, match="tipos distintos"):
         DocumentPattern(json.dumps(obj))
+
+
+@pytest.mark.parametrize(("locale", "expected"), [
+    ("pt-BR", "RESCISAO 01-12-2026"),
+    ("en-US", "RESCISAO 12-01-2026"),
+    ("en-GB", "RESCISAO 01-12-2026"),
+    ("de-DE", "RESCISAO 01.12.2026"),
+    ("ja-JP", "RESCISAO 2026-12-01"),
+])
+def test_declarative_naming_formats_typed_dates_for_region(locale, expected):
+    pattern = DocumentPattern(json.dumps({
+        "name": "Generic", "version": 1, "separator": "_",
+        "fields": [{"name": "description", "type": "string"},
+                   {"name": "date", "type": "date", "format": "ddMMyyyy"}],
+        "classification": ["description"],
+        "naming": {"locale": locale, "template": "{description:upper} {date:date.short}"},
+    }))
+    assert pattern.document_name(pattern.parse("rescisaO_01122026")) == (expected, locale)

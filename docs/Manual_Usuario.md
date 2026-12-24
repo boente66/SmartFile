@@ -1,8 +1,8 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 2.1 — interface e captura dos temas atualizadas
+**Versão do manual:** 2.2 — inclusão documental e capturas recentes revisadas
 
-**Atualizado em:** 17/12/2026
+**Atualizado em:** 23/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
@@ -253,20 +253,35 @@ documento no SQLite. O arquivo de origem não deve ser editado diretamente dentr
 do storage gerenciado.
 
 
-![Importação — seleção de arquivos e pasta lógica de destino](../assets/screenshots/smartfile-beta7-importar-documentos.png)
+![Documentos no tema escuro — listagem atual do GED](../assets/screenshots/smartfile-documentos-tema-escuro.png)
 
 ### Inclusão manual ou por código documental
 
-Ao adicionar um arquivo ou uma captura ao SmartFile, escolha a forma de inclusão:
+Ao adicionar um arquivo ou uma captura ao SmartFile, escolha uma das duas formas de inclusão:
 
-- **Manual:** selecione a pasta de destino, revise o título sugerido e informe
+- **Inclusão convencional:** selecione a pasta de destino, revise o título sugerido e informe
   uma descrição opcional. O documento é salvo nessa pasta.
-- **Automático:** informe o código documental. O padrão publicado identifica os
-  campos, a classificação e a pasta configurada para aquele tipo documental.
+- **Por código documental:** informe o código completo. O padrão publicado
+  interpreta e valida os campos tipados, identifica a classificação e a pasta
+  de destino, e pode gerar automaticamente um nome configurado no SmartFile
+  Studio. O código original permanece nos metadados e no histórico.
 
-O modo automático requer um padrão publicado para a organização. A configuração
-é administrativa e está descrita no [guia de tipos documentais para
-desenvolvedores](Manual_Desenvolvedor_Tipos_Documentais.md).
+Antes da gravação, confira os campos interpretados, a pasta e, quando configurado,
+o nome gerado. A inclusão ocorre em segundo plano; a barra de progresso acompanha
+as etapas de validação e gravação. O nome gerado é persistido com a localização
+usada e não muda quando o idioma do aplicativo for alterado depois.
+
+O modo por código requer um padrão publicado para a organização. A configuração
+administrativa, os tipos aceitos e a sintaxe de nomeação estão descritos no
+[guia de tipos documentais](Manual_Desenvolvedor_Tipos_Documentais.md) e no
+[manual do SmartFile Studio](studio/README.md).
+
+Capturas atuais do GED estão disponíveis nos temas
+[claro](../assets/screenshots/smartfile-documentos-tema-claro.png) e
+[escuro](../assets/screenshots/smartfile-documentos-tema-escuro.png). Para o
+SmartFile Studio, consulte os ensaios recentes nos temas [claro](studio/studio-ensaio-tema-light.png),
+[escuro](studio/studio-ensaio-tema-dark.png) e [SmartFile](studio/studio-ensaio-tema-smartfile.png).
+As capturas antigas de importação beta foram removidas deste procedimento.
 
 ### Pesquisar e filtrar
 
@@ -378,7 +393,6 @@ ultrapassarem o novo limite.
 
 ## 6A. Conversor de arquivos
 
-![Conversor — entrada, formato de saída e progresso](../assets/screenshots/smartfile-beta7-conversor.png)
 
 
 O módulo **Converter** aceita arquivos selecionados diretamente no computador ou
@@ -525,7 +539,6 @@ Ele não substitui a sincronização em nuvem nem o transporte NAS empresarial.
 
 ### Etapas e atalhos do painel
 
-![Solicitações — Entrada e preferências de avisos](../assets/screenshots/smartfile-beta7-solicitacoes-entrada.png)
 
 
 As etapas **Entrada**, **Atendimento**, **Preparação**, **Entrega** e
@@ -565,7 +578,6 @@ Selecione **Atualizar** para consultar novamente a fila.
    e conclui a solicitação associada.
 
 
-![Solicitações — Preparação de uma solicitação atendida](../assets/screenshots/smartfile-beta7-solicitacoes-preparacao.png)
 
 ### Caso de uso: envio direto
 
@@ -592,14 +604,11 @@ temporária, sem traceback na interface. O primeiro evento é registrado para
 diagnóstico e repetições equivalentes são agregadas para não poluir o log.
 
 
-![Entregas — protocolos e ação Tentar novamente](../assets/screenshots/smartfile-beta7-solicitacoes-entrega.png)
 
 
-![Solicitações — filtro Finalizadas sem itens](../assets/screenshots/smartfile-beta7-solicitacoes-finalizadas.png)
 
 ### Configuração LAN
 
-![Dispositivos SmartFile — descoberta e instalações autorizadas](../assets/screenshots/smartfile-beta7-dispositivos-lan.png)
 
 
 OWNER ou ADMIN pode usar **Configurar LAN** para definir o endereço atual e a
@@ -1430,11 +1439,3 @@ experimental/assistiva, ainda não homologada para todos os formatos.
 
 Consulte também [Privacidade empresarial](PRIVACIDADE_EMPRESARIAL.md) e o
 [relatório da auditoria](AUDITORIA_EMPRESARIAL_0.9.0-beta.10.md).
-
-### Telas empresariais da beta.10
-
-Capturas da interface real com dados demonstrativos.
-
-![Modo Design Corporativo — prévia antes de salvar](../assets/screenshots/smartfile-beta10-modo-design.png)
-
-![Auditoria empresarial — filtros e identificação por usuário e instalação](../assets/screenshots/smartfile-beta10-auditoria.png)

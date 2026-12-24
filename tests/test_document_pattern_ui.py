@@ -3,7 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialogButtonBox, QMessageBox, QSplitter
+from PyQt6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QMessageBox, QSplitter
 
 from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
@@ -55,7 +55,7 @@ def test_document_code_dialog_is_readonly_and_invalidates_changes(tmp_path):
     dialog.close(); db.close(); _APP.processEvents()
 
 
-def test_published_presentation_builds_form_generates_code_and_friendly_title(tmp_path):
+def test_document_code_dialog_exposes_only_conventional_and_code_modes(tmp_path):
     db = Database(str(tmp_path / "friendly-form.db"))
     organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
     folder_id = db.connect().execute(
@@ -88,17 +88,9 @@ def test_published_presentation_builds_form_generates_code_and_friendly_title(tm
     organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
     dialog = DocumentCodeDialog(service, [organization_model])
 
-    assert dialog.mode.currentData() == "form"
-    assert dialog.form_layout.rowCount() == 4  # two controls plus their help text
-    dialog.form_inputs["matricula"][0].setText("1024")
-    dialog.form_inputs["data"][0].setText("01122026")
-
-    assert dialog.code.text() == "65_1024_01122026"
-    assert dialog.title_preview.text() == "Rescisão - Matrícula 1024"
-    assert dialog.buttons.button(QDialogButtonBox.StandardButton.Save).isEnabled()
-    assert dialog.table.rowCount() == 2
-    assert all(dialog.table.item(row, 0).text() != "Unidade" for row in range(dialog.table.rowCount()))
-    assert dialog.values()["friendly_title"] == "Rescisão - Matrícula 1024"
+    assert dialog.mode.count() == 2
+    assert [dialog.mode.itemData(index) for index in range(dialog.mode.count())] == ["manual", "automatic"]
+    assert dialog.findChild(QComboBox, "documentFriendlyPattern") is None
     dialog.close(); db.close(); _APP.processEvents()
 
 

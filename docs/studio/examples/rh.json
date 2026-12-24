@@ -56,6 +56,10 @@
     "setor",
     "tipo_documental"
   ],
+  "naming": {
+    "locale": "system",
+    "template": "{descricao:upper} {data_admissao:date.short} {data_demissao:date.short}"
+  },
   "validation": [
     {
       "left": "data_demissao",

@@ -128,7 +128,7 @@ class DocumentPattern:
             obj = json.loads(source, object_pairs_hook=_unique, parse_constant=_constant)
         except (ValueError, RecursionError) as exc:
             raise PatternError(f"JSON inválido: {exc}") from exc
-        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation", "presentation"))
+        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation", "presentation", "naming"))
         if not isinstance(obj["name"], str) or not obj["name"].strip() or len(obj["name"]) > 100:
             _fail("Nome do padrão inválido.")
         if type(obj["version"]) is not int or not 1 <= obj["version"] <= 2147483647:
@@ -258,6 +258,28 @@ class DocumentPattern:
         self._constraints = constraints
         self._rules = tuple(MappingProxyType(r.copy()) for r in rules)
         self.presentation = presentation
+        self.naming = obj.get("naming", {})
+        if self.naming:
+            _keys(self.naming, ("template",), ("locale",))
+            template = self.naming["template"]
+            locale = self.naming.get("locale", "system")
+            if not isinstance(template, str) or not template.strip() or len(template) > 240:
+                _fail("Modelo de nome documental inválido.")
+            if not isinstance(locale, str) or locale not in {"system", "pt-BR", "en-US", "en-GB", "de-DE", "ja-JP", "es-ES"}:
+                _fail("Localização de nome documental não suportada.")
+            tokens = re.findall(r"\{([^{}]+)\}", template)
+            if not tokens or template.count("{") != len(tokens) or template.count("}") != len(tokens):
+                _fail("Modelo de nome deve referenciar ao menos um campo.")
+            for token in tokens:
+                field_name, _, operation = token.partition(":")
+                if field_name not in definitions:
+                    _fail("Modelo de nome referencia campo inexistente.")
+                kind = definitions[field_name]["type"]
+                supported = {"string": {"", "upper", "lower"}, "int": {"", "number"},
+                             "decimal": {"", "number"}, "date": {"", "date.short"},
+                             "bool": {"", "bool.label"}}
+                if operation not in supported[kind]:
+                    _fail(f"Operação de nome incompatível com {field_name}.")
 
     def _check(self, name, value):
         if value is None:
@@ -412,3 +434,48 @@ class DocumentPattern:
                               {k: values[k] for k in self.classification},
                               {k: v for k, v in values.items() if k not in self.classification},
                               origins)
+
+    def document_name(self, values, locale="system"):
+        """Render a stable, safe document title from already parsed values."""
+        if not self.naming:
+            return None, None
+        configured = self.naming.get("locale", "system")
+        if configured == "system":
+            locale = {"pt_BR": "pt-BR", "en": "en-US", "es": "es-ES"}.get(locale, "pt-BR")
+        else:
+            locale = configured
+        date_formats = {"pt-BR": ("%d/%m/%Y", "-"), "en-US": ("%m/%d/%Y", "-"),
+                        "en-GB": ("%d/%m/%Y", "-"), "de-DE": ("%d.%m.%Y", "."),
+                        "ja-JP": ("%Y/%m/%d", "-") , "es-ES": ("%d/%m/%Y", "-")}
+        fmt, safe_sep = date_formats[locale]
+        template = self.naming["template"]
+        def replace(match):
+            field_name, _, operation = match.group(1).partition(":")
+            value = values[field_name]
+            kind = self.fields[field_name]["type"]
+            if value is None:
+                return ""
+            if kind == "date":
+                if operation == "date.short":
+                    return value.strftime(fmt).replace("/", safe_sep)
+                return value.isoformat()
+            if operation == "upper": return str(value).upper()
+            if operation == "lower": return str(value).lower()
+            if operation == "number" and kind == "decimal":
+                return f"{value:.2f}".replace(".", "," if locale in {"pt-BR", "de-DE", "es-ES"} else ".")
+            if operation == "bool.label":
+                labels = {"pt-BR": ("ATIVO", "INATIVO"), "en-US": ("ACTIVE", "INACTIVE"),
+                          "en-GB": ("ACTIVE", "INACTIVE"), "es-ES": ("ACTIVO", "INACTIVO"),
+                          "de-DE": ("AKTIV", "INAKTIV"), "ja-JP": ("有効", "無効")}
+                return labels[locale][0 if value else 1]
+            return str(value)
+        title = re.sub(r"\{([^{}]+)\}", replace, template)
+        title = " ".join(title.split())
+        invalid = set('<>:"/\\|?*')
+        stem = title.rstrip(" .").split(".", 1)[0].upper()
+        reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                    *(f"LPT{i}" for i in range(1, 10))}
+        if (not title or title != title.rstrip(" .") or any(char in invalid for char in title)
+                or any(ord(c) < 32 for c in title) or stem in reserved):
+            _fail("Nome documental gerado inválido.")
+        return title[:220], locale

@@ -117,16 +117,24 @@ def test_inactive_pattern_is_not_resolved_and_history_keeps_definition(studio):
 
 def test_document_persistence_and_backup_keep_classification_snapshot(studio, tmp_path):
     service, db, org, folder = studio
-    published = service.publish(org,"hr.dismissal",spec(folder))
+    definition = spec(folder)
+    definition["naming"] = {"locale": "pt-BR", "template":
+                            "{description:upper} {admission:date.short} {termination:date.short}"}
+    published = service.publish(org,"hr.dismissal",definition)
     service.documents = DocumentService(database=db)
     source = tmp_path / "employee.txt"
     source.write_text("document body",encoding="utf-8")
     document = service.add_document(org,"65_RH_4_1024_RESCISAO_01012024_01122026",str(source),sync_cloud=False)
+    assert document.name == "RESCISAO 01-01-2024 01-12-2026.txt"
     row = db.fetch_one("SELECT * FROM document_classifications WHERE document_id=?",(document.id,))
     assert row["original_code"] == "65_RH_4_1024_RESCISAO_01012024_01122026"
     assert row["pattern_id"] == published["id"] and row["pattern_version"] == 1
     assert json.loads(row["indices_json"])["employee"] == 1024
     assert json.loads(row["index_origins_json"])["employee"] == "DOCUMENT_CODE"
+    naming = json.loads(row["metadata_json"])["_naming"]
+    assert naming["locale"] == "pt-BR"
+    assert naming["result"] == "RESCISAO 01-01-2024 01-12-2026"
+    assert naming["masks"]["admission"] == {"input": "ddMMyyyy", "output": "date.short"}
     target = db.backup_to(tmp_path / "backup.sqlite")
     restored = Database(str(target))
     restored_row = restored.fetch_one("SELECT original_code,pattern_version FROM document_classifications WHERE document_id=?",(document.id,))

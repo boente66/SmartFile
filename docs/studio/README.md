@@ -15,7 +15,20 @@ O contrato do motor documental é preservado: `name`, `version`, `separator`, `f
 
 Definições beta já persistidas no formato `folder_id` + `fields[key,label,type]` continuam sendo aceitas por compatibilidade em memória; não são regravadas nem apagadas pela leitura. A publicação e o ensaio novos encaminham validação e interpretação para o mesmo motor canônico. A migração v34 acrescenta snapshots de vínculos publicados, v35 a escolha do tema SmartFile, v36 a lista de metadados pesquisáveis e v37 o estado de remoção de conteúdo para tombstones classificados. O motor publica versões imutáveis por organização, registra SHA-256 e histórico e mantém auditoria.
 
-O objeto opcional `presentation` também habilita um formulário guiado para inclusão, títulos amigáveis, metadados visíveis no painel de detalhes e busca por chaves configuradas. A exclusão definitiva remove o conteúdo local; para manter rastreabilidade, preserva a classificação imutável ligada a um tombstone que não aparece na lixeira e não pode ser restaurado. A matriz de permissões, os limites do armazenamento do sistema operacional e as alterações da auditoria desta entrega estão em [INTEGRACAO.md](./INTEGRACAO.md). A investigação e o estado de aceite estão em [RELATORIO_ISSUE_12.md](./RELATORIO_ISSUE_12.md).
+O objeto opcional `presentation` configura rótulos, visibilidade, valores fixos, metadados do painel de detalhes e busca. Não cria uma modalidade adicional de inclusão: permanecem a inclusão convencional e a inclusão por código documental.
+
+O objeto opcional `naming` declara a composição do nome do arquivo documental:
+
+```json
+"naming": {
+  "locale": "system",
+  "template": "{descricao:upper} {data_admissao:date.short} {data_demissao:date.short}"
+}
+```
+
+O modelo usa valores já interpretados pelo motor. Operações suportadas: texto `upper`/`lower`; inteiro e decimal `number`; data `date.short`; booleano `bool.label`. A localização `system` acompanha o idioma/região ativa do SmartFile (`pt_BR` usa `pt-BR`, `en` usa `en-US`, `es` usa `es-ES`). Também são aceitas `pt-BR`, `en-US`, `en-GB`, `de-DE`, `ja-JP` e `es-ES`. As máscaras de entrada das datas continuam pertencendo ao padrão e não mudam com o idioma. O nome, a localização e o modelo aplicados são registrados no snapshot da classificação, e alterações futuras não renomeiam documentos existentes.
+
+A inclusão por código apresenta o nome previsto e mantém os dados extraídos somente para leitura. A confirmação revalida padrão, destino e permissão; a operação acontece em worker e a barra de progresso só marca 100% após a gravação local retornar com sucesso. A extensão original é mantida pelo serviço de documentos. A exclusão definitiva remove o conteúdo local; para manter rastreabilidade, preserva a classificação imutável ligada a um tombstone que não aparece na lixeira e não pode ser restaurado. A matriz de permissões, os limites do armazenamento do sistema operacional e as alterações da auditoria desta entrega estão em [INTEGRACAO.md](./INTEGRACAO.md). A investigação e o estado de aceite estão em [RELATORIO_ISSUE_12.md](./RELATORIO_ISSUE_12.md).
 
 Exemplo mínimo:
 

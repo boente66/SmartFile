@@ -136,13 +136,13 @@ Este roteiro começa somente depois dos testes automatizados. Registre os result
 - **Responsável:** responsável pelo SmartFile.
 - **Situação:** pendente de homologação física.
 
-## H-13 — Formulário e pesquisa de metadados
+## H-13 — Inclusão convencional, nomeação e pesquisa de metadados
 
-- **Objetivo:** validar fluxo guiado, título amigável, apresentação e busca de classificação.
+- **Objetivo:** validar somente as duas modalidades aprovadas (convencional e por código), o nome gerado, a apresentação e a busca de classificação.
 - **Pré-requisitos:** padrão de homologação com apresentação aprovada e documento fictício.
-- **Passo a passo:** inclua documento pelo formulário e por código; compare código, destino, título e metadados. Pesquise por código original e por campo marcado como pesquisável; confirme que campo oculto/não pesquisável não aparece na busca nem no painel.
-- **Resultado esperado:** ambos os fluxos criam snapshots equivalentes e a pesquisa respeita a configuração e o escopo organizacional.
-- **Resultado observado:** cenários automatizados cobrem código original, campo pesquisável e campo privado em banco temporário; instalação física ainda não avaliada.
+- **Passo a passo:** inclua um arquivo convencionalmente e outro pelo código completo; compare código original, destino, título, extensão e metadados. No ensaio por código, confira o nome previsto e o progresso da inclusão. Pesquise por código original e por campo marcado como pesquisável; confirme que campo oculto/não pesquisável não aparece na busca nem no painel. Repita a inclusão por código em cada localização disponível.
+- **Resultado esperado:** somente os dois fluxos existem; nome e extensão correspondem à regra publicada e o snapshot mantém código original, valores tipados, localização e máscaras usadas. A pesquisa respeita a configuração e o escopo organizacional.
+- **Resultado observado:** motor e persistência automatizados cobrem regra tipada, cinco localizações e nome gerado com extensão; instalação física ainda não avaliada.
 - **Evidência necessária:** padrão/versão fictícios e IDs de documentos de teste.
 - **Responsável:** responsável pelo SmartFile.
 - **Situação:** pendente de homologação física.

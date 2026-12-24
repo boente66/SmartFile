@@ -20,11 +20,17 @@ class ProgressManager:
         self.progress_bar.setVisible(True)
 
     def update(self, value: int, message: str | None = None):
-        self.progress_bar.setValue(value)
+        if value < 0:
+            self.progress_bar.setRange(0, 0)
+        else:
+            if self.progress_bar.maximum() == 0:
+                self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(value)
         if message:
             self.progress_bar.setFormat(message + " %p%")
 
     def finish(self, message: str = "Concluído"):
+        self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(100)
         self.progress_bar.setFormat(message)
         self.progress_bar.setVisible(False)

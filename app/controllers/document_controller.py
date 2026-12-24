@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, QProgressDialog
 
 from app.controllers.convert_controller import ConvertController
 from app.controllers.pdf_controller import PDFController
@@ -275,26 +275,48 @@ class DocumentController:
             org_id = values["organization_id"]
             actor = self.service.audit.capture(org_id)
             if values["mode"] == "manual":
-                add_document = lambda progress, cancelled: self.service.import_document(
-                    source, values["folder_id"], organization_id=org_id, title=values["title"],
-                    description=values["description"], source_type="IMPORT",
-                    sync_cloud=values["sync_cloud"], cancelled=cancelled)
+                def add_document(progress, cancelled):
+                    progress(1, "Preparando inclusão convencional")
+                    progress(20, "Destino e permissões validados")
+                    progress(-1, "Verificando integridade e gravando documento")
+                    document = self.service.import_document(
+                        source, values["folder_id"], organization_id=org_id, title=values["title"],
+                        description=values["description"], source_type="IMPORT",
+                        sync_cloud=values["sync_cloud"], cancelled=cancelled)
+                    progress(100, "Inclusão local concluída")
+                    return document
             else:
                 add_document = lambda progress, cancelled: self.pattern_service.add_document(
                     org_id, values["code"], source, sync_cloud=values["sync_cloud"],
-                    cancelled=cancelled, title=values.get("friendly_title"))
+                    cancelled=cancelled, progress=progress)
             worker = FileOperationWorker(
                 add_document, audit_actor=actor)
             self._import_worker = worker
+            self.view.progress.start("Preparando inclusão documental")
+            progress_dialog = QProgressDialog("Preparando inclusão documental", "", 0, 100, self.view)
+            progress_dialog.setWindowTitle("Adicionando documento ao GED")
+            progress_dialog.setCancelButton(None)
+            progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            progress_dialog.setMinimumDuration(0)
+            progress_dialog.setValue(0)
+            progress_dialog.show()
+            worker.progress.connect(
+                lambda value, message: self._update_document_progress(
+                    worker, progress_dialog, value, message),
+                Qt.ConnectionType.QueuedConnection,
+            )
             def complete(document):
                 if self._import_worker is not worker:
                     return
+                self.view.progress.finish("Inclusão local concluída")
                 self._current_folder_id = document.folder_id
                 self._refresh_folders(); self.on_refresh_documents(); self._auto_sync()
                 QMessageBox.information(self.view, "Adicionar ao GED", f"Documento adicionado: {document.name}")
             worker.succeeded.connect(complete)
             worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Adicionar ao GED", message))
             worker.finished.connect(lambda w=worker: self._cleanup_import(w))
+            worker.finished.connect(lambda: self._close_document_progress(progress_dialog),
+                                    Qt.ConnectionType.QueuedConnection)
             worker.finished.connect(worker.deleteLater)
             worker.start()
         except Exception as exc:
@@ -324,6 +346,22 @@ class DocumentController:
             self._import_worker = None
             self.view.btn_import.setEnabled(True)
             self.view.apply_cloud_permissions(self.session_context)
+
+    def _update_document_progress(self, worker, dialog, value, message):
+        if self._import_worker is not worker:
+            return
+        self.view.progress.update(value, message)
+        dialog.setLabelText(message)
+        if value < 0:
+            dialog.setRange(0, 0)
+        else:
+            if dialog.maximum() == 0:
+                dialog.setRange(0, 100)
+            dialog.setValue(value)
+
+    def _close_document_progress(self, dialog):
+        dialog.close()
+        self.view.progress.finish("Inclusão encerrada")
 
     def on_search_documents(self, term: str):
         self._current_search = term

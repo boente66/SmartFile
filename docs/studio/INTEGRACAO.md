@@ -24,7 +24,9 @@ A migração do Studio introduziu padrões publicados no schema 32 e snapshots d
 
 ## Formulário e pesquisa
 
-O objeto opcional `presentation` permite definir `name`, `document_title_template`, `field_order` e configurações por campo (`label`, `visible`, `editable`, `fixed_value`, `default_value`, `help_text`, validação, rótulos de enum e `searchable`). Valores fixos e ocultos são validados pelo mesmo motor do código documental. A inclusão cria o documento e seu snapshot na transação local; a tela de detalhes apresenta apenas campos visíveis da versão associada. Título e código original e campos explicitamente pesquisáveis participam da busca inteligente, sempre limitados à organização corrente. Campos ocultos são excluídos da busca por padrão explícito de segurança.
+O objeto opcional `presentation` permite definir `name`, `field_order` e configurações por campo (`label`, `visible`, `editable`, `fixed_value`, `default_value`, `help_text`, validação, rótulos de enum e `searchable`). Valores fixos e ocultos são validados pelo mesmo motor do código documental. Ele não cria um formulário de inclusão: as modalidades permanecem convencional e por código. A tela de detalhes apresenta apenas campos visíveis da versão associada. Título e código original e campos explicitamente pesquisáveis participam da busca inteligente, sempre limitados à organização corrente. Campos ocultos são excluídos da busca por padrão explícito de segurança.
+
+O objeto opcional `naming` aceita `locale` e `template`. O template aceita referências `{campo}` e operações tipadas `upper`/`lower` para texto, `number` para números, `date.short` para datas e `bool.label` para booleanos. `locale: "system"` usa a localização ativa do SmartFile; uma localização regional explicitada no padrão fixa a saída para aquele padrão. O motor formata valores já tipados e persiste `{locale, template, result}` junto dos metadados do snapshot. O nome documental efetivo é passado à importação e a extensão da origem é preservada. Padrões legados sem `naming` continuam usando seus títulos anteriores.
 
 ## Matriz operacional
 

@@ -68,6 +68,8 @@ class DocumentPatternService:
                       "fields": converted, "classification": [field["name"] for field in converted]}
             if isinstance(definition.get("presentation"), dict):
                 source["presentation"] = definition["presentation"]
+            if isinstance(definition.get("naming"), dict):
+                source["naming"] = definition["naming"]
             if rules:
                 source["validation"] = rules
         return DocumentPattern(json.dumps(source, ensure_ascii=False, allow_nan=False))
@@ -446,6 +448,9 @@ class DocumentPatternService:
             raise ValueError("Informe um código documental válido.")
         fields = definition["fields"]
         engine = self._engine_definition(definition, pattern_key)
+        from PyQt6.QtCore import QCoreApplication
+        from app.i18n.translator import language_manager
+        active_locale = language_manager().language if QCoreApplication.instance() else "pt_BR"
         if self._uses_original_contract(definition):
             classified = engine.classify(code, self._binding_snapshot(organization_id, engine, bindings))
             folder = self.database.fetch_one(
@@ -456,12 +461,14 @@ class DocumentPatternService:
                 raise ValueError("A pasta de destino foi removida ou desativada.")
             values = engine.parse(code)
             output, _all_metadata = self._display_fields(definition, values)
+            document_name, naming_locale = engine.document_name(values, active_locale)
             return {"organization_id": organization_id, "code": code, "pattern_id": None,
                     "pattern_key": pattern_key, "pattern_version": definition["version"],
                     "definition": definition, "indices": classified.indexes,
                     "metadata": {key: self._json_value(value) for key, value in classified.metadata.items()},
                     "index_origins": classified.origins, "fields": output,
-                    "folder_id": folder["id"], "folder_name": folder["name"]}
+                    "folder_id": folder["id"], "folder_name": folder["name"],
+                    "document_name": document_name, "naming_locale": naming_locale}
         values = engine.parse(code)
         active = self.database.fetch_all(
             "SELECT pattern_key,definition_json FROM document_patterns "
@@ -481,10 +488,12 @@ class DocumentPatternService:
             raise ValueError("Pasta de destino indisponível.")
         output, metadata = self._display_fields(definition, values)
         indices, origins = engine.resolve_declared_indexes(values, definition.get("indices"))
+        document_name, naming_locale = engine.document_name(values, active_locale)
         return {"organization_id": organization_id, "code": code, "pattern_id": None,
                 "pattern_key": pattern_key, "pattern_version": None, "definition": definition,
                 "indices": indices, "metadata": metadata, "index_origins": origins,
-                "fields": output, "folder_id": folder["id"], "folder_name": folder["name"]}
+                "fields": output, "folder_id": folder["id"], "folder_name": folder["name"],
+                "document_name": document_name, "naming_locale": naming_locale}
 
     def interpret(self, organization_id: int, code: str):
         self._authorize(organization_id)
@@ -523,16 +532,23 @@ class DocumentPatternService:
             metadata = {key: self._json_value(value) for key, value in classified.metadata.items()}
         else:
             indices, origins = engine.resolve_declared_indexes(values, definition.get("indices"))
+        from PyQt6.QtCore import QCoreApplication
+        from app.i18n.translator import language_manager
+        generated_name, naming_locale = engine.document_name(
+            values, language_manager().language if QCoreApplication.instance() else "pt_BR")
         return {"organization_id":organization_id,"code":code,"pattern_id":row["id"],
                 "pattern_key":row["pattern_key"],"pattern_version":row["version"],
                 "definition":definition,"indices":indices,"metadata":metadata,
                 "index_origins":origins,
-                "fields":output,"folder_id":folder["id"],"folder_name":folder["name"]}
+                "fields":output,"folder_id":folder["id"],"folder_name":folder["name"],
+                "document_name":generated_name,"naming_locale":naming_locale}
 
     def add_document(self, organization_id: int, code: str, file_path: str, *, sync_cloud=True,
-                     source_type="IMPORT", cancelled=None, title=None):
+                     source_type="IMPORT", cancelled=None, title=None, progress=None):
         if self.documents is None: raise RuntimeError("Serviço documental indisponível.")
+        if progress: progress(1, "Preparando inclusão")
         interpretation = self.interpret(organization_id,code)
+        if progress: progress(15, "Código e destino revalidados")
         self.documents._require("document.import",organization_id)
         definition = interpretation["definition"]
         # Revalidate the exact active immutable version immediately before persistence.
@@ -540,6 +556,7 @@ class DocumentPatternService:
         digest = hashlib.sha256(json.dumps(definition,ensure_ascii=False,sort_keys=True,separators=(",", ":")).encode()).hexdigest()
         if not active or active["status"] != "ACTIVE" or active["version"] != interpretation["pattern_version"] or active["definition_sha256"] != digest:
             raise ValueError("O padrão mudou; interprete o código novamente.")
+        if progress: progress(30, "Nome documental gerado")
         payload = {"original_code":code,"pattern_id":interpretation["pattern_id"],
                    "pattern_version":interpretation["pattern_version"],
                    "indices_json":json.dumps({key: self._json_value(value)
@@ -547,12 +564,29 @@ class DocumentPatternService:
                                               ensure_ascii=False,sort_keys=True),
                    "metadata_json":json.dumps(interpretation["metadata"],ensure_ascii=False,sort_keys=True),
                    "index_origins_json":json.dumps(interpretation["index_origins"],ensure_ascii=False,sort_keys=True)}
+        if interpretation.get("document_name"):
+            metadata = json.loads(payload["metadata_json"])
+            naming_template = definition["naming"]["template"]
+            engine = self._engine_definition(definition, interpretation["pattern_key"],
+                                             interpretation["pattern_version"])
+            masks = {}
+            for token in re.findall(r"\{([^{}]+)\}", naming_template):
+                field_name, _, output_operation = token.partition(":")
+                masks[field_name] = {"input": engine.fields[field_name].get("format"),
+                                     "output": output_operation or "default"}
+            metadata["_naming"] = {"locale": interpretation["naming_locale"],
+                                   "template": naming_template, "masks": masks,
+                                   "result": interpretation["document_name"]}
+            payload["metadata_json"] = json.dumps(metadata, ensure_ascii=False, sort_keys=True)
         presentation = definition.get("presentation", {})
         searchable = [f.get("key", f.get("name")) for f in definition["fields"]
                       if presentation.get("fields", {}).get(f.get("key", f.get("name")), {}).get("searchable", True)
                       and presentation.get("fields", {}).get(f.get("key", f.get("name")), {}).get("visible", True)]
         payload["searchable_fields_json"] = json.dumps(searchable, ensure_ascii=False)
-        if title is None and presentation.get("document_title_template"):
+        if interpretation.get("document_name"):
+            from pathlib import Path
+            title = interpretation["document_name"] + Path(file_path).suffix.lower()
+        elif title is None and presentation.get("document_title_template"):
             title = presentation["document_title_template"]
             for key, value in interpretation["metadata"].items():
                 title = title.replace("{" + key + "}", str(value))
@@ -562,5 +596,8 @@ class DocumentPatternService:
         title = " ".join(str(title).split())[:240]
         if not title or "/" in title or "\\" in title or any(ord(char) < 32 for char in title):
             raise ValueError("O título amigável do documento é inválido.")
-        return self.documents.import_document(file_path,interpretation["folder_id"],organization_id=organization_id,
+        if progress: progress(-1, "Verificando integridade e gravando documento")
+        document = self.documents.import_document(file_path,interpretation["folder_id"],organization_id=organization_id,
             title=title,source_type=source_type,sync_cloud=sync_cloud,cancelled=cancelled,classification=payload)
+        if progress: progress(100, "Inclusão local concluída")
+        return document
