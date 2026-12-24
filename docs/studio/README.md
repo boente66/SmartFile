@@ -45,3 +45,13 @@ As capturas foram geradas da interface Qt real, usando banco temporário, rascun
 - SmartFile: [studio-ensaio-tema-smartfile.png](./studio-ensaio-tema-smartfile.png)
 
 Consulte [INTEGRACAO.md](./INTEGRACAO.md) para os fluxos do GED e [HOMOLOGACAO_FISICA.md](./HOMOLOGACAO_FISICA.md) para procedimentos físicos.
+
+## Capturas atuais da inclusão por código
+
+Capturas Qt produzidas em 23/12/2026 com banco temporário e código fictício. O diálogo mostra as duas modalidades disponíveis e o nome gerado. As capturas de progresso foram feitas nos sinais reais emitidos por `add_document` durante a inclusão local; a barra fica indeterminada na etapa de gravação. A DocumentView mostra o documento persistido com a extensão de origem. Estas evidências de interface não substituem a terceira homologação física.
+
+| Tema | Ensaio e nome previsto | Progresso 30% | Gravação indeterminada | Documento final no GED |
+|---|---|---|---|---|
+| Claro | [inclusão](./inclusao-codigo-tema-claro.png) | [validação](./progresso-validacao-tema-claro.png) | [gravação](./progresso-gravacao-tema-claro.png) | [DocumentView](./documentview-nome-gerado-tema-claro.png) |
+| Escuro | [inclusão](./inclusao-codigo-tema-escuro.png) | [validação](./progresso-validacao-tema-escuro.png) | [gravação](./progresso-gravacao-tema-escuro.png) | [DocumentView](./documentview-nome-gerado-tema-escuro.png) |
+| SmartFile | [inclusão](./inclusao-codigo-tema-smartfile.png) | [validação](./progresso-validacao-tema-smartfile.png) | [gravação](./progresso-gravacao-tema-smartfile.png) | [DocumentView](./documentview-nome-gerado-tema-smartfile.png) |

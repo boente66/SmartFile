@@ -279,8 +279,13 @@ administrativa, os tipos aceitos e a sintaxe de nomeação estão descritos no
 Capturas atuais do GED estão disponíveis nos temas
 [claro](../assets/screenshots/smartfile-documentos-tema-claro.png) e
 [escuro](../assets/screenshots/smartfile-documentos-tema-escuro.png). Para o
-SmartFile Studio, consulte os ensaios recentes nos temas [claro](studio/studio-ensaio-tema-light.png),
-[escuro](studio/studio-ensaio-tema-dark.png) e [SmartFile](studio/studio-ensaio-tema-smartfile.png).
+SmartFile Studio, consulte a [galeria do ensaio e da inclusão atual nos três
+temas](studio/README.md#capturas-atuais-da-inclusão-por-código), incluindo nome
+previsto, progresso e apresentação final no GED. A captura recente do ensaio de
+inclusão por código está abaixo:
+
+![Inclusão por código com nome gerado — tema claro](studio/inclusao-codigo-tema-claro.png)
+
 As capturas antigas de importação beta foram removidas deste procedimento.
 
 ### Pesquisar e filtrar

@@ -36,7 +36,7 @@
 
 ## Validação desta entrega
 
-Nesta revisão, os testes focados do motor, serviço, diálogo de inclusão e integração do Studio concluíram com **45 passed, 1 warning, 0 failed** em 54,19 s. O aviso é a depreciação da API `fitz` fornecida pelo PyMuPDF. A suíte integral `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q` não chegou ao resumo: após cerca de 80 minutos, permaneceu em espera prolongada de I/O do disco (estado `D`/`folio_wait_bit_common`) em um teste de Captura/PDF e foi encerrada por SIGTERM. Portanto, o total integral desta revisão é **não verificado**; não se deve inferir aprovação a partir dos testes focados. `git diff --check` passou. As capturas Qt existentes e testes offscreen não substituem H-01/H-02 na máquina de homologação.
+Nesta revisão, os testes focados do motor, serviço, diálogo de inclusão, integração do Studio e tema concluíram com **51 passed, 1 warning, 0 failed** em 70,58 s. O aviso é a depreciação da API `fitz` fornecida pelo PyMuPDF. A suíte integral `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q` não chegou ao resumo: após cerca de 80 minutos, permaneceu em espera prolongada de I/O do disco (estado `D`/`folio_wait_bit_common`) em um teste de Captura/PDF e foi encerrada por SIGTERM. Portanto, o total integral desta revisão é **não verificado**; não se deve inferir aprovação a partir dos testes focados. `git diff --check` passou. Capturas Qt reais com banco temporário documentam inclusão, progresso e DocumentView nos três temas; não substituem a terceira homologação física.
 
 ## Requisitos ainda sem aceite comercial
 

@@ -558,6 +558,24 @@ class ThemeManager(QObject):
             QDialog[themeSurface="dialog"] QLineEdit, QDialog[themeSurface="dialog"] QTextEdit,
             QDialog[themeSurface="dialog"] QComboBox, QDialog[themeSurface="dialog"] QTableWidget,
             QDialog[themeSurface="dialog"] QTreeWidget {{ background: {tokens['input']}; color: {tokens['text']}; border-color: {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeSectionTitle,
+            QDialog[themeSurface="dialog"] QLabel#documentCodeInfoHeading,
+            QDialog[themeSurface="dialog"] QLabel#documentCodeDestination,
+            QDialog[themeSurface="dialog"] QCheckBox {{ color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeInfoHeading {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeDestination {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeResult[valid="true"] {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']};
+                color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields,
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields::item {{
+                background: {tokens['surface']}; color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields::item:alternate {{
+                background: {tokens['surface_alt']}; color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QHeaderView::section {{
+                background: {tokens['surface_alt']}; color: {tokens['text']}; border-color: {tokens['border']}; }}
         """
         self.application.setStyleSheet(stylesheet)
         self.application.setProperty("smartfileTheme", mode)
