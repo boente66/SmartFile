@@ -21,7 +21,7 @@ opencv-python-headless>=4.10,<6
 # PDF (preview e edição)
 # =========================
 pypdf>=3.17.0
-PyMuPDF>=1.23.0
+PyMuPDF>=1.23.0,<2
 pyHanko>=0.35.1,<0.36
 pdf2image>=1.17.0
 reportlab>=4.0.0
