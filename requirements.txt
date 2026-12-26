@@ -1,7 +1,8 @@
 # =========================
 # Interface gráfica
 # =========================
-PyQt6>=6.6.0
+# Qt 6.12 wheels require GLIBCXX_3.4.30, beyond the Ubuntu 22.04 baseline.
+PyQt6>=6.6.0,<6.12
 argon2-cffi>=23.1.0,<26
 cryptography>=43,<50
 msal>=1.31.0,<2
