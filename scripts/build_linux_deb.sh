@@ -90,7 +90,7 @@ echo "==> Auditando baseline GLIBC/libstdc++"
 "$ROOT_DIR/scripts/audit_linux_abi.sh" \
     "$DIST_DIR/SmartFile" \
     "${SMARTFILE_MAX_GLIBC:-2.35}" \
-    "${SMARTFILE_MAX_GLIBCXX:-3.4.29}" \
+    "${SMARTFILE_MAX_GLIBCXX:-3.4.30}" \
     | tee "$BUILD_ROOT/abi-report.txt"
 
 startup_smoke_test() {

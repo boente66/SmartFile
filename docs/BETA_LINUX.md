@@ -14,8 +14,9 @@ erros, comportamentos inesperados ou incompatibilidades encontrados.
 - Debian e derivados amd64 com bibliotecas compatíveis.
 
 O pacote é compilado uma única vez no runner Ubuntu 22.04, com baseline máxima
-`GLIBC_2.35` e `GLIBCXX_3.4.29`. Esse mesmo arquivo, sem recompilação, é instalado
-e iniciado nos runners Ubuntu 22.04 e Ubuntu 24.04. Distribuições baseadas em
+`GLIBC_2.35` e `GLIBCXX_3.4.30`, disponível no `libstdc++6` atualizado do Ubuntu
+22.04. Esse mesmo arquivo, sem recompilação, é instalado e iniciado nos runners
+Ubuntu 22.04 e Ubuntu 24.04. Distribuições baseadas em
 Ubuntu 20.04 ou anteriores não fazem parte da compatibilidade declarada.
 
 A compatibilidade com uma família de distribuição depende da base Ubuntu, não

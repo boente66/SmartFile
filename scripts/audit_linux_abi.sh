@@ -3,7 +3,7 @@ set -euo pipefail
 
 BUNDLE_DIR="${1:-dist/SmartFile}"
 MAX_GLIBC="${2:-2.35}"
-MAX_GLIBCXX="${3:-3.4.29}"
+MAX_GLIBCXX="${3:-3.4.30}"
 
 fail() {
     echo "Erro: $*" >&2

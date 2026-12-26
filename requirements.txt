@@ -1,7 +1,7 @@
 # =========================
 # Interface gráfica
 # =========================
-# Later Qt wheels require GLIBCXX_3.4.30, beyond the Ubuntu 22.04 baseline.
+# Use the same tested Qt wheel on Linux and Windows package builds.
 PyQt6==6.11.0
 PyQt6-Qt6==6.11.0
 argon2-cffi>=23.1.0,<26
