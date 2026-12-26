@@ -95,7 +95,7 @@ class CapturePdfView(QWidget):
             layout.addWidget(button)
         self.btn_advanced = QToolButton()
         self.btn_advanced.setObjectName("capturePdfToolbarButton")
-        self.btn_advanced.setText("Opções avançadas")
+        self.btn_advanced.setText("Avançados")
         IconProvider.apply(self.btn_advanced, "provider_settings", QSize(24, 24))
         self.btn_advanced.setCheckable(True)
         self.btn_advanced.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -146,9 +146,9 @@ class CapturePdfView(QWidget):
         self.duplex = QCheckBox("Frente e verso (duplex)")
         self.adf = QCheckBox("Alimentador automático")
         self.duplex.hide(); self.adf.hide(); layout.addWidget(self.duplex); layout.addWidget(self.adf)
-        self.btn_scan = QPushButton("Iniciar Digitalização"); self.btn_scan.setObjectName("capturePdfPrimary")
-        IconProvider.apply(self.btn_scan, "scan"); self.btn_scan.clicked.connect(self.scan_requested.emit)
-        layout.addWidget(self.btn_scan)
+        # Scanning is launched from the top toolbar only; keep a compatibility
+        # alias for controller code without creating a duplicate visible action.
+        self.btn_scan = self.btn_scan_top
         self.output_combo = self._combo()
         self.output_combo.addItem("A4 automático", "A4_AUTO")
         self.output_combo.addItem("Manter tamanho detectado", "DETECTED")
@@ -283,7 +283,7 @@ class CapturePdfView(QWidget):
         else:
             self.device_combo.addItem("Nenhum scanner encontrado"); self.device_combo.setEnabled(False)
         self.device_combo.blockSignals(False)
-        self.btn_scan.setEnabled(bool(devices)); self.btn_scan_top.setEnabled(bool(devices))
+        self.btn_scan_top.setEnabled(bool(devices))
         self.origin_label.setText(f"Origem selecionada: {devices[0]}" if devices else "Origem selecionada: nenhum scanner")
         if devices: self.device_changed.emit(devices[0])
 
@@ -325,8 +325,9 @@ class CapturePdfView(QWidget):
         self.page_list.setEnabled(not busy)
         for button in self.geometry_buttons:button.setEnabled(count > 0 and not busy)
         for button in self.document_actions + [self.btn_save, self.btn_ged]: button.setEnabled(count > 0 and not busy)
-        for button in (self.btn_import_top, self.btn_open_top, self.btn_add_top, self.btn_scan, self.btn_scan_top, self.btn_refresh): button.setEnabled(not busy and (button not in (self.btn_scan, self.btn_scan_top) or self.device_combo.isEnabled()))
-        self.btn_scan.setText("Digitalizando..." if busy else "Iniciar Digitalização")
+        for button in (self.btn_import_top, self.btn_open_top, self.btn_add_top, self.btn_scan_top, self.btn_refresh):
+            button.setEnabled(not busy and (button is not self.btn_scan_top or self.device_combo.isEnabled()))
+        self.btn_scan_top.setText("Digitalizando..." if busy else "Digitalizar")
 
     def set_status(self, message: str) -> None:
         self.setToolTip(message)

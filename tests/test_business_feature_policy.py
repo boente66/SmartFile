@@ -158,6 +158,8 @@ def test_transport_endpoint_validation_and_permission(tmp_path: Path):
             service.configure(organization_id, mode, endpoint, enabled=True)
 
     context.memberships[0].role = "VIEWER"
+    database.connect().execute("UPDATE organization_members SET role='VIEWER' WHERE organization_id=? AND user_id=?",
+                               (context.active_organization.id, context.current_user.id))
     context.current_user = replace(context.current_user, is_superuser=False)
     context.set_active_organization(context.active_organization)
     with pytest.raises(Exception, match="Permissão insuficiente"):
@@ -191,6 +193,8 @@ def test_viewer_can_view_requests_but_cannot_create_or_update(tmp_path: Path):
     database, context = _business(tmp_path)
     _enable(database, context, "document_requests")
     context.memberships[0].role = "VIEWER"
+    database.connect().execute("UPDATE organization_members SET role='VIEWER' WHERE organization_id=? AND user_id=?",
+                               (context.active_organization.id, context.current_user.id))
     context.current_user = replace(context.current_user, is_superuser=False)
     context.set_active_organization(context.active_organization)
     controller = DocumentRequestController(

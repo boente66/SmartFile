@@ -1,5 +1,6 @@
 import os
 from types import SimpleNamespace
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -7,6 +8,7 @@ from PyQt6.QtWidgets import QApplication, QBoxLayout
 
 from app.views.document_view import DocumentView
 from app.models.document_model import DocumentModel
+from app.auth.session_context import ROLE_PERMISSIONS
 from app.services.storage_quota_service import GB, StorageUsageSummary
 
 _APPLICATION = None
@@ -51,6 +53,23 @@ def test_trash_actions_and_cloud_login_providers_are_exposed():
     assert view.btn_empty_trash.isVisible() is False or view.btn_empty_trash.isHidden() is False
     actions={action.text() for action in view.btn_add_cloud.menu().actions()}
     assert {"Microsoft OneDrive","Google Drive"} <= actions
+    view.close()
+
+
+def test_editor_sees_import_tools_but_not_catalog_or_folder_admin_actions():
+    _app()
+    view = DocumentView()
+    permissions = ROLE_PERMISSIONS["EDITOR"]
+    context = SimpleNamespace(has_permission=lambda permission: permission in permissions)
+    view.apply_cloud_permissions(context)
+
+    assert view.btn_import.isEnabled()
+    assert view.action_buttons["Por código"].isEnabled()
+    assert view.action_buttons["Excluir"].isEnabled() is False
+    assert view.btn_new_folder.isEnabled() is False
+    assert view.btn_rename_folder.isEnabled() is False
+    assert view.btn_delete_folder.isEnabled() is False
+    assert view.action_buttons["Favorito"].isEnabled()
     view.close()
 
 

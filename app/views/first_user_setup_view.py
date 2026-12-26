@@ -117,6 +117,11 @@ class FirstUserSetupView(QWidget):
         self.stack = QStackedWidget()
         self.stack.setObjectName("registrationStack")
         self.stack.setMaximumWidth(1320)
+        # The scroll area must be able to constrain the stack to its viewport.
+        # On Windows, the combined minimum size hints of the registration pages
+        # can otherwise keep the stack at its preferred width and clip the form.
+        self.stack.setMinimumWidth(0)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.stack.addWidget(self._personal_page())
         self.stack.addWidget(self._usage_page())
         config=QWidget(); config.setObjectName('registrationPage'); config_layout=QHBoxLayout(config)

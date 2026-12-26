@@ -1,9 +1,9 @@
 # SmartFile
 
-**Download atual: [0.9.0-beta.10 — Linux, Windows e manuais](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10)** · Schema 24.
-
-O commit e os checksums dos instaladores estão registrados no `MANIFEST.json` da entrega.
-A correção de posicionamento do QR mantém a versão beta.10 e exige reinstalar o pacote atualizado.
+**SmartFile 0.9.0-beta.11 — Edição Organizacional — versão sob testes.** Esta
+edição é exclusiva para avaliação técnica, testes progressivos e homologação.
+**Comercialização e uso em produção crítica não estão autorizados.** A
+homologação comercial depende de aprovação posterior do responsável.
 
 O SmartFile é uma aplicação desktop multiplataforma para gestão local de
 documentos. O projeto reúne Mini GED, organizações, pastas lógicas, scanner,
@@ -276,52 +276,24 @@ python run.py
 No Linux, o scanner pode exigir `libsane` e ferramentas SANE do sistema. No
 Windows, instale o driver TWAIN x64 fornecido pelo fabricante do scanner.
 
-## Pacote Linux beta
+## Downloads experimentais
 
-O pacote Linux amd64 é destinado a testes em Linux Mint, Zorin OS e Ubuntu com
-base Ubuntu 22.04 ou 24.04, além de derivados Debian amd64 compatíveis. O mesmo
-artefato é compilado em 22.04 e testado em 22.04/24.04. Baixe sempre pela
-página permanente de
-[Releases do SmartFile](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10),
-nunca renomeando uma página HTML ou um ZIP do GitHub Actions para `.deb`.
-[Baixe diretamente o instalador Linux amd64](https://github.com/boente66/SmartFile/releases/download/v0.9.0-beta.10/smartfile_0.9.0.beta10_amd64.deb)
-ou abra a Release para baixar também o checksum.
+Os links diretos só serão preenchidos quando os artefatos executáveis desta
+versão forem construídos, verificados e publicados. A release beta.10 não é a
+beta.11 e seus instaladores não devem ser apresentados como esta versão.
 
-O arquivo publicado pelo GitHub chama-se
-`smartfile_0.9.0.beta10_amd64.deb`. Depois de baixá-lo:
+| Sistema | Arquitetura e alvo | Download beta.11 | Situação |
+|---|---|---|---|
+| 🪟 Windows | x64; baseline a confirmar no runner Windows | Aguardando build e smoke test | Não publicado |
+| 🍎 macOS | Intel e Apple Silicon a confirmar | Aguardando runner macOS e validação | Não publicado |
+| 🐧 Linux Mint | x64; versão compatível a confirmar | Aguardando pacote dedicado | Não publicado |
+| 🐧 Ubuntu 26.10 | x64; compatibilidade a confirmar | Aguardando pacote dedicado | Não publicado |
+| 🐧 Debian Stable | x64; release estável a confirmar | Aguardando pacote dedicado | Não publicado |
 
-```bash
-cd ~/Downloads
-sha256sum -c smartfile_0.9.0.beta10_amd64.deb.sha256
-sudo apt install ./smartfile_0.9.0.beta10_amd64.deb
-smartfile
-```
-
-A receita local de build preserva o nome Debian
-`smartfile_0.9.0~beta10_amd64.deb`; os dois arquivos declaram internamente a
-mesma versão `0.9.0~beta10`.
-
-A remoção normal preserva banco, documentos, configurações e backups do
-usuário. Consulte [SmartFile Beta Linux](docs/BETA_LINUX.md).
-
-## Pacote Windows experimental
-
-O pacote x64 tem como baseline Windows 10 versão 1809 e é destinado ao
-Windows 10 e Windows 11. O pipeline oficial compila, executa testes e abre o
-bundle em runner Windows antes de disponibilizar os artefatos.
-
-Baixe os instaladores na [entrega beta.10](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10):
-
-- `SmartFile-0.9.0-beta.10-Windows-x64-Setup.exe`;
-- `SmartFile-0.9.0-beta.10-Windows-x64-Portable.zip`;
-- checksums SHA-256 dos dois arquivos.
-
-O instalador é construído em um runner oficial Windows com PyInstaller onedir e
-Inno Setup. Nenhuma release final é publicada automaticamente.
-
-Abra [Windows beta package](https://github.com/boente66/SmartFile/actions/workflows/build-windows.yml)
-para executar ou baixar um build temporário. Antes da distribuição, siga o
-[Guia de teste Windows Beta](docs/GUIA_TESTE_WINDOWS_BETA.md).
+Quando publicados, cada item deverá apontar para o instalador e checksum SHA-256
+reais na página de [Releases do SmartFile](https://github.com/boente66/SmartFile/releases).
+Não instale arquivos de workflow como se fossem pacotes finais. A licença atual
+é de avaliação e uso restrito; consulte [LICENSE](LICENSE).
 
 ## Estrutura do projeto
 
@@ -388,7 +360,9 @@ Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e
 
 ## Licença
 
-O SmartFile é distribuído sob a licença MIT. Consulte [LICENSE](LICENSE).
+O SmartFile usa licença de avaliação e uso restrito. A atividade comercial
+depende de autorização escrita do titular dos direitos patrimoniais. Consulte
+[LICENSE](LICENSE) e [regras de uso](docs/LICENCA_E_DISTRIBUICAO.md).
 
 ## Validação documental por QR
 

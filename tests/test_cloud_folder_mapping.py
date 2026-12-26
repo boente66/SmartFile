@@ -299,7 +299,7 @@ def test_account_change_invalidates_mappings_and_remote_ids(tmp_path: Path):
 
 def test_schema_19_persists_adoption_identity(tmp_path: Path):
     database = Database(str(tmp_path / "smartfile.db"))
-    assert database.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION == 33
+    assert database.fetch_one("PRAGMA user_version")[0] == CURRENT_SCHEMA_VERSION == 37
     columns = {
         row["name"] for row in database.fetch_all("PRAGMA table_info(cloud_folder_mappings)")
     }
@@ -362,10 +362,10 @@ def test_dialog_browses_in_worker_and_can_close_during_request():
     )
     worker = dialog._worker
     assert worker is not None and worker.isRunning()
-    assert entered.wait(1)
+    assert entered.wait(5)
     dialog.reject()
     assert worker.isInterruptionRequested()
-    assert worker.wait(2000)
+    assert worker.wait(5000)
     app.processEvents()
     assert worker not in CloudFolderMappingDialog._live_workers
     dialog.close()

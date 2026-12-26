@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QColor, QGuiApplication, QPalette
 
 from app.services.theme_preference_service import ThemePreferenceService
 from app.system.resources import resource_path
@@ -16,6 +16,12 @@ class ThemeManager(QObject):
     changed = pyqtSignal(str, str)
     ACCENTS = {"blue": "#2563eb", "green": "#159447", "violet": "#7c3aed"}
     TOKENS = {
+        "smartfile": {
+            "window": "#0d1724", "surface": "#132337", "surface_alt": "#192b40",
+            "input": "#0d1928", "text": "#e8f0fa", "muted": "#a3b6ce",
+            "border": "#2b3f57", "hover": "#203650", "selection": "#244a79",
+            "selection_text": "#ffffff",
+        },
         "light": {
             "window": "#f4f7fb", "surface": "#ffffff", "surface_alt": "#edf2f8",
             "input": "#ffffff", "text": "#172033", "muted": "#5d6b7e",
@@ -78,6 +84,10 @@ class ThemeManager(QObject):
         return {
             **base,
             "accent": cls.ACCENTS[accent],
+            "syntax_number": "#f0bd72" if theme in {"dark", "smartfile"} else "#8b4800",
+            "syntax_literal": "#c3a6ff" if theme in {"dark", "smartfile"} else "#7c3aed",
+            "syntax_string": "#9bd6aa" if theme in {"dark", "smartfile"} else "#17632d",
+            "syntax_key": "#68d8f3" if theme in {"dark", "smartfile"} else "#15548e",
             "icon": base["text"],
             "icon_muted": base["muted"],
             "button": "#263445" if light else base["surface"],
@@ -145,15 +155,90 @@ class ThemeManager(QObject):
                 border: 1px solid {t['border']}; padding: 7px 12px; }}
             QTabBar::tab:selected {{ background: {t['surface']}; color: {t['text']};
                 border-bottom: 2px solid {t['accent']}; }}
+            QScrollBar:vertical {{ background: {t['surface_alt']}; width: 12px;
+                margin: 2px; border: none; border-radius: 6px; }}
+            QScrollBar:horizontal {{ background: {t['surface_alt']}; height: 12px;
+                margin: 2px; border: none; border-radius: 6px; }}
+            QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
+                background: {t['muted']}; border: 1px solid {t['surface_alt']};
+                border-radius: 5px; min-height: 30px; min-width: 30px; }}
+            QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{
+                background: {t['accent']}; }}
+            QScrollBar::handle:vertical:pressed, QScrollBar::handle:horizontal:pressed {{
+                background: {t['accent']}; border: 2px solid {t['text']}; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                width: 0; height: 0; border: none; background: transparent; }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+                background: {t['surface_alt']}; }}
             QMenu {{ background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
             QMenu::item:selected {{ background: {t['selection']}; color: {t['text']}; }}
             QToolTip {{ background: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+            QWidget#deliveryWorkspace {{ background: {t['window']}; color: {t['text']}; }}
+            QWidget#deliveryWorkspace QLabel {{ color: {t['text']}; }}
+            QLabel#deliveryTitle {{ font-size: 20px; font-weight: 750; }}
+            QLabel#deliverySubtitle, QLabel#deliveryStatus {{ color: {t['muted']}; }}
+            QWidget#deliveryWorkspace QPushButton#deliveryShortcut {{ min-height: 30px; }}
+            QWidget#deliveryWorkspace QPushButton#deliveryPrimary {{
+                background: {t['accent']}; color: #ffffff; border-color: {t['accent']};
+                font-weight: 650; min-height: 32px;
+            }}
+            QWidget#deliveryWorkspace QPushButton#deliveryPrimary:hover {{ background: {t['selection']}; }}
+            QFrame#requestDetailsPanel, QFrame#requestCreatePanel {{
+                background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 8px;
+            }}
+            QLabel#requestSectionTitle, QLabel#requestDetailsHeading {{
+                font-size: 15px; font-weight: 700; padding: 3px 2px;
+            }}
+            QWidget#deliveryWorkspace QLineEdit, QWidget#deliveryWorkspace QComboBox,
+            QWidget#deliveryWorkspace QTextEdit, QWidget#deliveryWorkspace QDateTimeEdit {{
+                background: {t['input']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 5px; padding: 5px 7px;
+            }}
+            QWidget#deliveryWorkspace QLineEdit::placeholder {{ color: {t['muted']}; }}
+            QWidget#deliveryWorkspace QCheckBox {{ color: {t['text']}; }}
+            QListWidget#requestInboxList {{ border: 1px solid {t['border']}; border-radius: 7px; padding: 3px; }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList {{
+                background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']};
+                border-radius: 7px; padding: 3px;
+            }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList::item,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList::item {{
+                background: {t['surface']}; color: {t['text']}; border: 1px solid transparent;
+                padding: 4px; min-height: 54px;
+            }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList::item:selected,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList::item:selected {{
+                background: {t['selection']}; color: {t['selection_text']}; border: 0px;
+            }}
+            QFrame#deliveryListRow {{ background: {t['surface']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 7px; }}
+            QFrame#deliveryListRow:hover {{ background: {t['hover']}; }}
+            QFrame#deliveryListRow[selected="true"] {{ background: {t['selection']};
+                border-color: {t['accent']}; }}
+            QListWidget#requestInboxList::item:selected {{
+                background: {t['selection']}; border: 0px solid transparent; color: {t['text']};
+            }}
+            QFrame#requestInboxRow {{ background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 7px; }}
+            QFrame#requestInboxRow:hover {{ background: {t['hover']}; }}
+            QFrame#requestInboxRow[unread="true"] {{ border-left: 3px solid {t['accent']}; }}
+            QFrame#requestInboxRow[selected="true"] {{
+                background: {t['selection']}; border-color: {t['accent']};
+            }}
+            QLabel#requestAvatar {{ background: {t['selection']}; color: {t['accent']}; border-radius: 19px; font-weight: 700; }}
+            QLabel#requestRowHeading {{ font-weight: 700; }}
+            QLabel#requestRowDocument {{ color: {t['muted']}; }}
+            QLabel#requestRowDate, QLabel#requestRowStatus, QLabel#requestRowArrow {{ color: {t['muted']}; }}
+            QLabel#requestRowStatus[newRequest="true"] {{ color: {t['accent']}; font-weight: 650; }}
+            QSplitter#requestDetailsSplitter::handle {{ background: {t['border']}; width: 5px; }}
         """
 
     @classmethod
     def _documents_stylesheet(cls, theme: str) -> str:
         """Keep the document browser surfaces coherent in both appearance modes."""
-        if theme == "dark":
+        if theme in {"dark", "smartfile"}:
             window, surface, alt = "#1d1d1d", "#202020", "#292929"
             border, text, muted, input = "#363636", "#e6e6e6", "#b7b7b7", "#292929"
             hover, selected = "#343434", "#244a66"
@@ -228,7 +313,7 @@ class ThemeManager(QObject):
     @classmethod
     def _capture_pdf_stylesheet(cls, theme: str, accent: str) -> str:
         """Theme the capture workspace without changing its scanner/PDF controls."""
-        if theme == "dark":
+        if theme in {"dark", "smartfile"}:
             window, surface, panel = "#0c1219", "#111923", "#151e29"
             preview, field = "#101820", "#151f2a"
             border, text, muted = "#2b3745", "#e5edf5", "#a9b6c5"
@@ -309,12 +394,19 @@ class ThemeManager(QObject):
     @classmethod
     def _studio_stylesheet(cls, theme: str, accent: str) -> str:
         """Style the document-pattern workbench in both reference appearances."""
-        if theme == "dark":
+        if theme == "smartfile":
             window, surface, panel = "#08121e", "#0f1a28", "#111c2b"
             editor, input_bg = "#07121e", "#152234"
             border, text, muted = "#25364a", "#eaf0f8", "#a3b3c8"
             hover, selected, table_alt = "#192b40", "#0d55aa", "#132235"
             success_bg, success_border, success_text = "#063c28", "#12a64f", "#d7f8e5"
+            error_bg, error_text = "#421c25", "#ffd6dc"
+        elif theme == "dark":
+            window, surface, panel = "#131a22", "#1b2430", "#1b2430"
+            editor, input_bg = "#121820", "#18212b"
+            border, text, muted = "#3a4757", "#e7edf5", "#a8b4c3"
+            hover, selected, table_alt = "#29384b", "#334c6a", "#222d3a"
+            success_bg, success_border, success_text = "#123c2b", "#22a65b", "#dcfce7"
             error_bg, error_text = "#421c25", "#ffd6dc"
         else:
             window, surface, panel = "#f4f7fc", "#ffffff", "#ffffff"
@@ -325,53 +417,57 @@ class ThemeManager(QObject):
             error_bg, error_text = "#fff0f0", "#9f1239"
         return f"""
             QDialog#documentStudio {{ background: {window}; color: {text}; }}
-            QFrame#studioHeader {{ background: {surface}; color: {text};
+            QFrame#studioToolbar {{ background: {surface}; color: {text};
                 border-bottom: 1px solid {border}; }}
-            QLabel#studioTitle {{ color: {text}; font-size: 21px; font-weight: 750; }}
-            QLabel#studioSubtitle {{ color: {muted}; }}
             QDialog#documentStudio QTabWidget::pane {{ background: {surface};
                 color: {text}; border: 1px solid {border}; }}
-            QTabBar#studioNavigationTabs::tab {{ background: {panel}; color: {muted};
-                border: 1px solid {border}; padding: 11px 14px; min-width: 150px; }}
-            QTabBar#studioNavigationTabs::tab:selected {{ background: {accent};
-                color: #ffffff; border-color: {accent}; font-weight: 700; }}
+            QTabBar#studioSectionTabs::tab {{ background: {panel}; color: {muted};
+                border: 1px solid {border}; border-bottom: 2px solid transparent;
+                padding: 9px 14px; min-width: 150px; }}
+            QTabBar#studioSectionTabs::tab:selected {{ background: {surface};
+                color: {accent}; border-bottom: 2px solid {accent}; font-weight: 700; }}
             QTabBar#studioEditorTabs::tab {{ background: {panel}; color: {muted};
                 border: 1px solid {border}; padding: 7px 12px; }}
             QTabBar#studioEditorTabs::tab:selected {{ background: {surface};
                 color: {accent}; border-bottom: 2px solid {accent}; }}
-            QFrame#studioExplorer, QWidget#studioTestPanel {{ background: {panel};
+            QFrame#studioExplorer, QWidget#studioTestPanel {{ background: {surface};
                 color: {text}; border: 1px solid {border}; }}
-            QLabel#studioExplorerHeading {{ color: {muted}; font-size: 10px;
-                font-weight: 750; letter-spacing: 1px; }}
+            QLabel#studioExplorerHeading {{ color: {text}; font-size: 15px;
+                font-weight: 700; }}
             QLabel#studioPanelTitle {{ color: {text}; font-size: 14px; font-weight: 700; }}
             QFrame#studioEditorPane {{ background: {editor}; color: {text};
-                border: 1px solid {border}; }}
-            QLabel#studioEditorFileTab {{ background: {panel}; color: {text};
+                border-left: 1px solid {border}; border-right: 1px solid {border}; }}
+            QLabel#studioEditorFileTab {{ background: {surface}; color: {text};
                 border-bottom: 1px solid {border}; padding: 9px 12px; }}
-            QTextEdit#studioJsonEditor {{ background: {editor}; color: {text};
+            QTextEdit#studioJsonEditor, QPlainTextEdit#studioJsonEditor {{ background: {editor}; color: {text};
                 selection-background-color: {selected}; border: none;
                 font-family: Consolas, 'DejaVu Sans Mono', monospace;
                 font-size: 13px; padding: 10px; }}
-            QLabel#studioEditorStatus {{ background: {success_bg}; color: {success_text};
-                padding: 4px 10px; font-size: 10px; }}
+            QLabel#studioEditorStatus {{ background: {surface}; color: {muted};
+                border-top: 1px solid {border}; padding: 4px 10px; font-size: 10px; }}
+            QFrame#studioFooter {{ background: {surface}; color: {text};
+                border-top: 1px solid {border}; }}
             QTreeWidget#studioTree {{ background: {panel}; color: {text};
                 border: none; alternate-background-color: {table_alt}; }}
             QTreeWidget#studioTree::item {{ padding: 5px 3px; }}
             QTreeWidget#studioTree::item:selected {{ background: {selected}; color: {text}; }}
             QDialog#documentStudio QLineEdit, QDialog#documentStudio QComboBox,
             QDialog#documentStudio QTextEdit {{ background: {input_bg}; color: {text};
-                border: 1px solid {border}; selection-background-color: {accent};
+                border: 1px solid {border}; border-radius: 5px; min-height: 29px;
+                padding: 2px 8px; selection-background-color: {accent};
                 selection-color: #ffffff; }}
+            QLineEdit#studioSearch {{ padding: 7px; border-radius: 6px; }}
             QDialog#documentStudio QLineEdit:focus, QDialog#documentStudio QComboBox:focus,
             QDialog#documentStudio QTextEdit:focus {{ border-color: {accent}; }}
             QDialog#documentStudio QTableWidget {{ background: {surface};
                 alternate-background-color: {table_alt}; color: {text};
-                border: 1px solid {border}; gridline-color: {border};
+                border: 1px solid {border}; border-radius: 6px; gridline-color: {border};
                 selection-background-color: {selected}; selection-color: {text}; }}
             QDialog#documentStudio QHeaderView::section {{ background: {table_alt};
                 color: {muted}; border: 1px solid {border}; padding: 5px; }}
             QDialog#documentStudio QPushButton {{ background: {panel}; color: {text};
-                border: 1px solid {border}; border-radius: 5px; padding: 6px 10px; }}
+                border: 1px solid {border}; border-radius: 5px; padding: 5px 9px;
+                min-height: 28px; }}
             QDialog#documentStudio QPushButton:hover {{ background: {hover};
                 border-color: {accent}; }}
             QDialog#documentStudio QPushButton#studioSaveButton,
@@ -382,12 +478,24 @@ class ThemeManager(QObject):
                 color: #ffffff; border: 1px solid {accent}; font-weight: 650; }}
             QDialog#documentStudio QPushButton#studioNewDraft {{ background: {panel};
                 color: {text}; border: 1px solid {border}; min-height: 34px; }}
+            QDialog#documentStudio QPushButton#studioToolbarAction {{ background: {surface};
+                color: {text}; border: 1px solid transparent; border-radius: 4px;
+                padding: 5px 9px; min-height: 26px; }}
+            QDialog#documentStudio QPushButton#studioToolbarAction:hover {{ background: {hover};
+                border-color: {border}; }}
+            QDialog#documentStudio QPushButton#studioToolbarPrimary {{ background: {accent};
+                color: #ffffff; border: 1px solid {accent}; border-radius: 4px;
+                padding: 5px 9px; min-height: 26px; font-weight: 650; }}
+            QDialog#documentStudio QPushButton#studioToolbarPrimary:disabled {{
+                background: {panel}; color: {muted}; border-color: {border}; }}
             QLabel#studioTestResult {{ background: {table_alt}; color: {text};
                 border: 1px solid {border}; border-radius: 6px; padding: 8px; }}
             QLabel#studioTestResult[validationState="valid"] {{ background: {success_bg};
                 color: {success_text}; border: 1px solid {success_border}; font-weight: 700; }}
             QLabel#studioTestResult[validationState="invalid"] {{ background: {error_bg};
                 color: {error_text}; border: 1px solid {error_text}; }}
+            QLabel#studioResultDestination {{ background: {table_alt}; color: {text};
+                border: 1px solid {border}; border-radius: 6px; padding: 9px; font-weight: 650; }}
             QDialog#documentStudio QSplitter::handle {{ background: {border}; }}
         """
 
@@ -411,6 +519,8 @@ class ThemeManager(QObject):
         cls, value: str, prop: str, selector: str, mode: str,
         transparent_button: bool = False,
     ) -> str:
+        if mode == "smartfile":
+            mode = "dark"
         value = value.lower()
         if not re.fullmatch(r"#[0-9a-f]{6}", value):
             return value
@@ -494,6 +604,9 @@ class ThemeManager(QObject):
         stylesheet = self._transform(self.base_stylesheet, mode)
         accent = self.ACCENTS[self.accent]
         tokens = self.tokens_for(mode, self.accent)
+        palette = QPalette(self.application.palette())
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(tokens["muted"]))
+        self.application.setPalette(palette)
         stylesheet += self._semantic_stylesheet(tokens)
         stylesheet += self._documents_stylesheet(mode)
         stylesheet += self._capture_pdf_stylesheet(mode, accent)
@@ -506,6 +619,24 @@ class ThemeManager(QObject):
             QDialog[themeSurface="dialog"] QLineEdit, QDialog[themeSurface="dialog"] QTextEdit,
             QDialog[themeSurface="dialog"] QComboBox, QDialog[themeSurface="dialog"] QTableWidget,
             QDialog[themeSurface="dialog"] QTreeWidget {{ background: {tokens['input']}; color: {tokens['text']}; border-color: {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeSectionTitle,
+            QDialog[themeSurface="dialog"] QLabel#documentCodeInfoHeading,
+            QDialog[themeSurface="dialog"] QLabel#documentCodeDestination,
+            QDialog[themeSurface="dialog"] QCheckBox {{ color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeInfoHeading {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeDestination {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']}; }}
+            QDialog[themeSurface="dialog"] QLabel#documentCodeResult[valid="true"] {{
+                background: {tokens['surface_alt']}; border: 1px solid {tokens['border']};
+                color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields,
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields::item {{
+                background: {tokens['surface']}; color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QTableWidget#documentCodeFields::item:alternate {{
+                background: {tokens['surface_alt']}; color: {tokens['text']}; }}
+            QDialog[themeSurface="dialog"] QHeaderView::section {{
+                background: {tokens['surface_alt']}; color: {tokens['text']}; border-color: {tokens['border']}; }}
         """
         self.application.setStyleSheet(stylesheet)
         self.application.setProperty("smartfileTheme", mode)

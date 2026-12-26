@@ -31,6 +31,8 @@ def test_department_lifecycle_isolation_permissions_and_audit(tmp_path):
     with pytest.raises(ValueError): service.assign(oid, 999999, member.id)
     ctx.current_user = SimpleNamespace(id=ctx.current_user.id, is_superuser=False)
     ctx.permissions.clear(); ctx.memberships[0].role = 'VIEWER'
+    db.connect().execute("UPDATE organization_members SET role='VIEWER' WHERE organization_id=? AND user_id=?",
+                         (oid, ctx.current_user.id))
     with pytest.raises(Exception): service.save(oid, 'Sem acesso')
     actions = {row['action'] for row in db.fetch_all('SELECT action FROM audit_log WHERE organization_id=?', (oid,))}
     assert {'DEPARTMENT_UPDATED', 'DEPARTMENT_MEMBER_ASSIGNED'} <= actions

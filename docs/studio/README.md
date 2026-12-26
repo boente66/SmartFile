@@ -3,27 +3,55 @@
 Para um procedimento completo de criação de tipos documentais e explicação das
 propriedades JSON, consulte o [Manual para desenvolvedores — Tipos documentais](../Manual_Desenvolvedor_Tipos_Documentais.md).
 
+O [Guia de TI e administradores da empresa](../Manual_TI_Empresa.md) cobre
+implantação, atualização e transporte corporativo; o [Manual do Usuário](../Manual_Usuario.md)
+orienta as tarefas cotidianas.
+
 O Studio separa definições operacionais dos rascunhos. A janela de trabalho oferece rascunhos e ensaios, padrões publicados e histórico/auditoria. O acesso está em **Configurações → Configuração documental → Abrir SmartFile Studio** e também no botão **Studio** da barra de Documentos. A ação aparece apenas para OWNER/ADMIN da organização ou administrador do sistema.
 
 Na aba **Rascunhos e ensaios**, a árvore à esquerda lista as pastas da organização e os rascunhos salvos. Clique com o botão esquerdo em uma pasta para vinculá-la ao JSON em edição; essa seleção preenche `folder_id` com o identificador real da pasta na organização selecionada. O editor mantém a definição JSON do motor existente, oferece visualização dos campos, salva rascunhos isolados, valida destino e conflitos e executa ensaios sem publicar nem gravar documentos. A gravação usa revisão otimista para detectar alterações concorrentes.
 
-O JSON publicado contém `folder_id` e uma lista ordenada `fields`; cada campo informa `key`, `label`, `type` (`enum`, `integer`, `date` ou `text`) e, para enum, `values`. `display_values` e `date_role` (`admission`/`termination`) são opcionais. A API `DocumentPatternService` publica versões imutáveis por organização, registra SHA-256, mantém histórico e permite desativar a versão ativa. A migração adiciona publicação no schema 32 e preserva rascunhos do schema 31. A interface usa o tema QSS herdado da aplicação e lê o idioma configurado em `user_preferences` (`pt_BR`, `en` ou `es`).
+O contrato do motor documental é preservado: `name`, `version`, `separator`, `fields`, `classification` e `validation`. Campos tipados aceitam as regras do `DocumentPatternEngine`, incluindo valores permitidos e datas. Índices próprios e herdados são resolvidos pelo motor e informam sua origem. Destinos são associados a pastas reais da organização por meio de vínculos/snapshots de publicação; a migração não reduz o contrato a `folder_id`, `key` e `label`.
 
-Exemplo mínimo:
+Definições beta já persistidas no formato `folder_id` + `fields[key,label,type]` continuam sendo aceitas por compatibilidade em memória; não são regravadas nem apagadas pela leitura. A publicação e o ensaio novos encaminham validação e interpretação para o mesmo motor canônico. A migração v34 acrescenta snapshots de vínculos publicados, v35 a escolha do tema SmartFile, v36 a lista de metadados pesquisáveis e v37 o estado de remoção de conteúdo para tombstones classificados. O motor publica versões imutáveis por organização, registra SHA-256 e histórico e mantém auditoria.
+
+O objeto opcional `presentation` configura rótulos, visibilidade, valores fixos, metadados do painel de detalhes e busca. Não cria uma modalidade adicional de inclusão: permanecem a inclusão convencional e a inclusão por código documental.
+
+O objeto opcional `naming` declara a composição do nome do arquivo documental:
 
 ```json
-{
-  "folder_id": 25,
-  "fields": [
-    {"key":"unit","label":"Unidade","type":"enum","values":["65"]},
-    {"key":"employee","label":"Matrícula","type":"integer"},
-    {"key":"admission","label":"Data de admissão","type":"date","date_role":"admission"}
-  ]
+"naming": {
+  "locale": "system",
+  "template": "{descricao:upper} {data_admissao:date.short} {data_demissao:date.short}"
 }
 ```
 
-Índices podem ser declarados separadamente dos metadados com `indices`: cada entrada aponta para um `field` ou herda outro índice com `inherits`. Exemplo: `{"key":"department_scope","inherits":"department"}`. Ciclos e referências inexistentes são rejeitados; a origem é gravada como `INHERITED`.
+O modelo usa valores já interpretados pelo motor. Operações suportadas: texto `upper`/`lower`; inteiro e decimal `number`; data `date.short`; booleano `bool.label`. A localização `system` acompanha o idioma/região ativa do SmartFile (`pt_BR` usa `pt-BR`, `en` usa `en-US`, `es` usa `es-ES`). Também são aceitas `pt-BR`, `en-US`, `en-GB`, `de-DE`, `ja-JP` e `es-ES`. As máscaras de entrada das datas continuam pertencendo ao padrão e não mudam com o idioma. O nome, a localização e o modelo aplicados são registrados no snapshot da classificação, e alterações futuras não renomeiam documentos existentes.
 
-Os códigos seguem a ordem dos campos e usam `_` como separador. **Padrões publicados** mostra somente a versão ativa de cada chave e permite desativá-la. **Histórico e auditoria** mostra todas as versões, estados, hashes, datas e eventos registrados pelo serviço. Somente a ação de publicar cria ou atualiza um snapshot operacional imutável; rascunhos continuam isolados. OWNER/ADMIN e administradores do sistema podem editar e publicar padrões.
+A inclusão por código apresenta o nome previsto e mantém os dados extraídos somente para leitura. A confirmação revalida padrão, destino e permissão; a operação acontece em worker e a barra de progresso só marca 100% após a gravação local retornar com sucesso. A extensão original é mantida pelo serviço de documentos. A exclusão definitiva remove o conteúdo local; para manter rastreabilidade, preserva a classificação imutável ligada a um tombstone que não aparece na lixeira e não pode ser restaurado. A matriz de permissões, os limites do armazenamento do sistema operacional e as alterações da auditoria desta entrega estão em [INTEGRACAO.md](./INTEGRACAO.md). A investigação e o estado de aceite estão em [RELATORIO_ISSUE_12.md](./RELATORIO_ISSUE_12.md).
+
+Exemplo mínimo:
+
+Exemplo do contrato original em [`examples/rh.json`](./examples/rh.json). O código `65_RH_4_1024_RESCISAO_01012024_01122026` exercita valores permitidos, classificação, campos `int`/`string`/`date` e validação cronológica.
+
+**Padrões publicados** mostra versões e estado; **Histórico e auditoria** lista versões, hashes, datas e eventos. A publicação congela os vínculos operacionais sem remover a possibilidade de recuperar a versão anterior pelo histórico e controle de versão.
+
+## Capturas da janela Qt com ensaio executado
+
+As capturas foram geradas da interface Qt real, usando banco temporário, rascunho salvo de Recursos Humanos e o código de exemplo. A tela segue a referência aprovada de três painéis e mostra índices em tabela própria com origem, os quatro metadados extraídos e o destino. Elas demonstram o ensaio automatizado; a aprovação visual instalada continua pendente no roteiro físico.
+
+- Claro: [studio-ensaio-tema-light.png](./studio-ensaio-tema-light.png)
+- Escuro: [studio-ensaio-tema-dark.png](./studio-ensaio-tema-dark.png)
+- SmartFile: [studio-ensaio-tema-smartfile.png](./studio-ensaio-tema-smartfile.png)
 
 Consulte [INTEGRACAO.md](./INTEGRACAO.md) para os fluxos do GED e [HOMOLOGACAO_FISICA.md](./HOMOLOGACAO_FISICA.md) para procedimentos físicos.
+
+## Capturas atuais da inclusão por código
+
+Capturas Qt produzidas em 23/12/2026 com banco temporário e código fictício. O diálogo mostra as duas modalidades disponíveis e o nome gerado. As capturas de progresso foram feitas nos sinais reais emitidos por `add_document` durante a inclusão local; a barra fica indeterminada na etapa de gravação. A DocumentView mostra o documento persistido com a extensão de origem. Estas evidências de interface não substituem a terceira homologação física.
+
+| Tema | Ensaio e nome previsto | Progresso 30% | Gravação indeterminada | Documento final no GED |
+|---|---|---|---|---|
+| Claro | [inclusão](./inclusao-codigo-tema-claro.png) | [validação](./progresso-validacao-tema-claro.png) | [gravação](./progresso-gravacao-tema-claro.png) | [DocumentView](./documentview-nome-gerado-tema-claro.png) |
+| Escuro | [inclusão](./inclusao-codigo-tema-escuro.png) | [validação](./progresso-validacao-tema-escuro.png) | [gravação](./progresso-gravacao-tema-escuro.png) | [DocumentView](./documentview-nome-gerado-tema-escuro.png) |
+| SmartFile | [inclusão](./inclusao-codigo-tema-smartfile.png) | [validação](./progresso-validacao-tema-smartfile.png) | [gravação](./progresso-gravacao-tema-smartfile.png) | [DocumentView](./documentview-nome-gerado-tema-smartfile.png) |

@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import json
 
-from PyQt6.QtCore import QRegularExpression, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QGuiApplication, QSyntaxHighlighter, QTextCharFormat
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
     QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
+    QMessageBox, QInputDialog, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem, QTextEdit,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from app.ui.icon_provider import IconProvider
+from app.views.studio_components import BindingDialog, EMPTY_BINDING, JsonEditor
 
 
 class DocumentStudioDialog(QDialog):
@@ -32,6 +33,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Ensaio recusado", "empty_code": "Informe o código documental para executar o ensaio.",
             "choose_draft": "Selecione um rascunho ou crie um novo.", "saved": "Rascunho salvo (revisão {revision}).",
             "validated": "Padrão válido. Destino: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Padrão válido. {count} destino(s) configurado(s).",
+            "confirm_publish": "Publicar este padrão e ativá-lo para novas inclusões? A versão anterior será preservada no histórico.",
+            "active": "Ativo", "inactive": "Inativo",
+            "new_subfolder": "Nova subpasta", "folder_name": "Nome da subpasta:",
             "published_ok": "Padrão publicado como versão {version}.", "no_drafts": "Nenhum rascunho nesta organização.",
             "deactivate": "Desativar selecionado", "refresh": "Atualizar", "status": "Estado",
             "version": "Versão", "hash": "SHA-256", "published_at": "Publicado em (UTC)",
@@ -54,6 +59,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Test rejected", "empty_code": "Enter a document code to run the test.",
             "choose_draft": "Select a draft or create a new one.", "saved": "Draft saved (revision {revision}).",
             "validated": "Pattern is valid. Destination: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Pattern is valid. {count} destination(s) configured.",
+            "confirm_publish": "Publish this pattern and activate it for new imports? The previous version will remain in history.",
+            "active": "Active", "inactive": "Inactive",
+            "new_subfolder": "New subfolder", "folder_name": "Subfolder name:",
             "published_ok": "Pattern published as version {version}.", "no_drafts": "No drafts in this organization.",
             "deactivate": "Deactivate selected", "refresh": "Refresh", "status": "Status",
             "version": "Version", "hash": "SHA-256", "published_at": "Published at (UTC)",
@@ -76,6 +85,10 @@ class DocumentStudioDialog(QDialog):
             "invalid": "Prueba rechazada", "empty_code": "Introduce el código documental para ejecutar la prueba.",
             "choose_draft": "Selecciona un borrador o crea uno nuevo.", "saved": "Borrador guardado (revisión {revision}).",
             "validated": "Patrón válido. Destino: {folder} (ID: {folder_id}).",
+            "validated_destinations": "Patrón válido. {count} destino(s) configurado(s).",
+            "confirm_publish": "¿Publicar y activar este patrón para nuevas inclusiones? La versión anterior se conservará en el historial.",
+            "active": "Activo", "inactive": "Inactivo",
+            "new_subfolder": "Nueva subcarpeta", "folder_name": "Nombre de la subcarpeta:",
             "published_ok": "Patrón publicado como versión {version}.", "no_drafts": "No hay borradores en esta organización.",
             "deactivate": "Desactivar seleccionado", "refresh": "Actualizar", "status": "Estado",
             "version": "Versión", "hash": "SHA-256", "published_at": "Publicado (UTC)",
@@ -99,6 +112,8 @@ class DocumentStudioDialog(QDialog):
         self.draft_revision = None
         self._validated_signature = None
         self.folder_names = {}
+        self.bindings = {}
+        self.selected_folder_id = None
         self._language = self._load_language()
         self.setWindowTitle(self._t("title"))
         self.setObjectName("documentStudio")
@@ -125,21 +140,12 @@ class DocumentStudioDialog(QDialog):
 
     def _build_ui(self):
         root = QVBoxLayout(self)
-        header = QFrame(); header.setObjectName("studioHeader")
-        header_layout = QHBoxLayout(header)
-        self._header_layout = header_layout
-        brand = QLabel("▱  " + self._t("title")); brand.setObjectName("studioTitle")
-        header_layout.addWidget(brand)
-        description = QLabel(self._t("subtitle")); description.setObjectName("studioSubtitle")
-        header_layout.addWidget(description, 1)
-        close = QPushButton("×"); close.setAccessibleName("Close SmartFile Studio")
-        close.setObjectName("studioCloseButton")
-        close.clicked.connect(self.accept); header_layout.addWidget(close)
-        root.addWidget(header)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         self.tabs = QTabWidget(); self.tabs.setObjectName("studioSections")
-        self.tabs.setTabPosition(QTabWidget.TabPosition.West)
-        self.tabs.tabBar().setObjectName("studioNavigationTabs")
+        self.tabs.setTabPosition(QTabWidget.TabPosition.North)
+        self.tabs.tabBar().setObjectName("studioSectionTabs")
         root.addWidget(self.tabs, 1)
         self.draft_tab = QWidget(); self._build_draft_tab()
         self.tabs.addTab(self.draft_tab, self._t("drafts"))
@@ -147,11 +153,33 @@ class DocumentStudioDialog(QDialog):
         self.tabs.addTab(self.published_tab, self._t("published"))
         self.history_tab = QWidget(); self._build_history_tab()
         self.tabs.addTab(self.history_tab, self._t("history"))
-        # Keep the existing draft actions in the global toolbar for quick access.
-        close_index = self._header_layout.indexOf(close)
-        for button in (self.save_button, self.validate_button, self.publish_button):
-            self._header_layout.insertWidget(close_index, button)
-            close_index += 1
+        self.tabs.tabBar().hide()
+        toolbar = QFrame(); toolbar.setObjectName("studioToolbar")
+        actions = QHBoxLayout(toolbar); actions.setContentsMargins(8, 5, 8, 5); actions.setSpacing(5)
+        self.toolbar_new = QPushButton("Novo"); IconProvider.apply(self.toolbar_new, "new"); self.toolbar_new.setObjectName("studioToolbarAction")
+        self.toolbar_save = QPushButton("Salvar"); IconProvider.apply(self.toolbar_save, "save"); self.toolbar_save.setObjectName("studioToolbarAction")
+        self.toolbar_validate = QPushButton("Validar"); IconProvider.apply(self.toolbar_validate, "certificate"); self.toolbar_validate.setObjectName("studioToolbarAction")
+        self.toolbar_publish = QPushButton("Publicar"); IconProvider.apply(self.toolbar_publish, "cloud_sync"); self.toolbar_publish.setObjectName("studioToolbarPrimary")
+        self.toolbar_test = QPushButton("Ensaiar"); IconProvider.apply(self.toolbar_test, "play"); self.toolbar_test.setObjectName("studioToolbarAction")
+        for button in (self.toolbar_new, self.toolbar_save, self.toolbar_validate,
+                       self.toolbar_test, self.toolbar_publish):
+            actions.addWidget(button)
+        actions.addStretch(1)
+        self.toolbar_published = QPushButton("Padrões publicados")
+        self.toolbar_history = QPushButton("Histórico e auditoria")
+        IconProvider.apply(self.toolbar_published, "documents")
+        IconProvider.apply(self.toolbar_history, "history")
+        self.toolbar_published.setObjectName("studioToolbarAction")
+        self.toolbar_history.setObjectName("studioToolbarAction")
+        actions.addWidget(self.toolbar_published); actions.addWidget(self.toolbar_history)
+        root.insertWidget(0, toolbar)
+        self.toolbar_new.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._new_draft()))
+        self.toolbar_save.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._save_draft()))
+        self.toolbar_validate.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._validate()))
+        self.toolbar_publish.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._publish()))
+        self.toolbar_test.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._run_test()))
+        self.toolbar_published.clicked.connect(lambda: self.tabs.setCurrentWidget(self.published_tab))
+        self.toolbar_history.clicked.connect(lambda: self.tabs.setCurrentWidget(self.history_tab))
 
     def _build_draft_tab(self):
         root = QVBoxLayout(self.draft_tab)
@@ -164,12 +192,22 @@ class DocumentStudioDialog(QDialog):
         root.addWidget(columns, 1)
         left = QFrame(); left.setObjectName("studioExplorer"); left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(8, 8, 8, 8)
-        explorer_heading = QLabel("EXPLORADOR  ·  SMARTFILE"); explorer_heading.setObjectName("studioExplorerHeading")
+        explorer_heading = QLabel("⌄  " + self._t("drafts")); explorer_heading.setObjectName("studioExplorerHeading")
         left_layout.addWidget(explorer_heading)
         self.organization = QComboBox(); self.organization.setObjectName("studioOrganization")
-        left_layout.addWidget(QLabel(self._t("organization"))); left_layout.addWidget(self.organization)
+        self.organization.setToolTip(self._t("organization")); left_layout.addWidget(self.organization)
+        self.search = QLineEdit(); self.search.setObjectName("studioSearch")
+        self.search.setPlaceholderText("⌕  Buscar..."); left_layout.addWidget(self.search)
         self.tree = _StudioTree(); self.tree.setHeaderHidden(True); self.tree.setObjectName("studioTree")
         left_layout.addWidget(self.tree, 1)
+        self.new_subfolder_button = QPushButton(self._t("new_subfolder"))
+        self.new_subfolder_button.setObjectName("studioNewSubfolder")
+        self.new_subfolder_button.clicked.connect(self._create_subfolder)
+        left_layout.addWidget(self.new_subfolder_button)
+        self.configure_indexes_button = QPushButton("Editar índices da pasta")
+        self.configure_indexes_button.setObjectName("studioConfigureIndexes")
+        self.configure_indexes_button.setEnabled(False)
+        left_layout.addWidget(self.configure_indexes_button)
         self.new_draft_button = QPushButton(self._t("new")); self.new_draft_button.setObjectName("studioNewDraft")
         left_layout.addWidget(self.new_draft_button)
         columns.addWidget(left)
@@ -180,12 +218,10 @@ class DocumentStudioDialog(QDialog):
         center_layout.addWidget(self.editor_file_tab)
         self.pattern_key = QLineEdit(); self.pattern_key.setPlaceholderText(self._t("name"))
         self.pattern_key.setObjectName("studioPatternKey")
-        center_layout.addWidget(QLabel(self._t("name"))); center_layout.addWidget(self.pattern_key)
         self.editor_tabs = QTabWidget()
         self.editor_tabs.tabBar().setObjectName("studioEditorTabs")
-        self.definition = QTextEdit(); self.definition.setObjectName("studioJsonEditor")
-        self.json_highlighter = _JsonHighlighter(self.definition.document())
-        self.definition.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        self.definition = JsonEditor(); self.definition.setObjectName("studioJsonEditor")
+        self.json_highlighter = self.definition.highlighter
         self.definition.setPlaceholderText(self._t("draft_placeholder"))
         self.editor_tabs.addTab(self.definition, self._t("json"))
         preview_page = QWidget(); preview_layout = QVBoxLayout(preview_page)
@@ -204,28 +240,61 @@ class DocumentStudioDialog(QDialog):
         columns.addWidget(center)
 
         right = QWidget(); right.setObjectName("studioTestPanel"); right_layout = QVBoxLayout(right)
-        title = QLabel(self._t("test")); title.setObjectName("studioPanelTitle"); right_layout.addWidget(title)
-        right_layout.addWidget(QLabel(self._t("code")))
+        right_layout.setContentsMargins(0, 0, 0, 0); right_layout.setSpacing(0)
+        self.result_tabs = QTabWidget(); self.result_tabs.setObjectName("studioResultTabs")
+        assay = QWidget(); assay_layout = QVBoxLayout(assay)
+        assay_layout.setContentsMargins(12, 10, 12, 10); assay_layout.setSpacing(7)
+        title = QLabel(self._t("code") + " (ensaio)"); title.setObjectName("studioPanelTitle"); assay_layout.addWidget(title)
         code_row = QHBoxLayout(); self.code = QLineEdit(); self.code.setObjectName("studioTestCode")
+        self.code.setPlaceholderText("65_RH_4_1024_RESCISAO_01012024_01122026")
         code_row.addWidget(self.code, 1)
         self.run_test_button = QPushButton(self._t("run")); self.run_test_button.setObjectName("studioRunTest")
-        IconProvider.apply(self.run_test_button, "scanner")
-        code_row.addWidget(self.run_test_button); right_layout.addLayout(code_row)
-        self.test_hint = QLabel(self._t("test_hint")); self.test_hint.setWordWrap(True); right_layout.addWidget(self.test_hint)
+        IconProvider.apply(self.run_test_button, "play")
+        code_row.addWidget(self.run_test_button); assay_layout.addLayout(code_row)
+        self.test_hint = QLabel(self._t("test_hint")); self.test_hint.setWordWrap(True); self.test_hint.setVisible(False); assay_layout.addWidget(self.test_hint)
         self.test_result = QLabel(self._t("choose_draft")); self.test_result.setWordWrap(True)
-        self.test_result.setObjectName("studioTestResult"); right_layout.addWidget(self.test_result)
+        self.test_result.setObjectName("studioTestResult"); assay_layout.addWidget(self.test_result)
+        assay_layout.addWidget(QLabel("⌄  Índices de classificação"))
+        self.result_indices_table = QTableWidget(0, 3)
+        self.result_indices_table.setObjectName("studioClassificationResults")
+        self.result_indices_table.setHorizontalHeaderLabels(["Campo", "Valor", "Origem"])
+        self.result_indices_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.result_indices_table.verticalHeader().hide()
+        self.result_indices_table.verticalHeader().setDefaultSectionSize(26)
+        self.result_indices_table.horizontalHeader().setFixedHeight(28)
+        self.result_indices_table.horizontalHeader().setStretchLastSection(True)
+        self.result_indices_table.setColumnWidth(0, 140)
+        self.result_indices_table.setColumnWidth(1, 82)
+        self.result_indices_table.setMaximumHeight(150)
+        assay_layout.addWidget(self.result_indices_table)
+        assay_layout.addWidget(QLabel("⌄  Metadados extraídos"))
         self.result_fields = QTableWidget(0, 2); self.result_fields.setHorizontalHeaderLabels([self._t("field"), self._t("value")])
+        self.result_fields.setObjectName("studioMetadataResults")
         self.result_fields.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.result_fields.horizontalHeader().setStretchLastSection(True); right_layout.addWidget(self.result_fields, 1)
-        self.result_destination = QLabel(); self.result_destination.setWordWrap(True); right_layout.addWidget(self.result_destination)
-        self.result_indices = QLabel(); self.result_indices.setWordWrap(True); right_layout.addWidget(self.result_indices)
+        self.result_fields.verticalHeader().hide()
+        self.result_fields.verticalHeader().setDefaultSectionSize(26)
+        self.result_fields.horizontalHeader().setFixedHeight(28)
+        self.result_fields.setMaximumHeight(180)
+        self.result_fields.setColumnWidth(0, 150)
+        self.result_fields.horizontalHeader().setStretchLastSection(True); assay_layout.addWidget(self.result_fields, 1)
+        self.result_destination = QLabel(); self.result_destination.setWordWrap(True); self.result_destination.setObjectName("studioResultDestination"); assay_layout.addWidget(self.result_destination)
+        self.result_indices = QLabel(); self.result_indices.setVisible(False)
+        properties = QWidget(); properties_layout = QVBoxLayout(properties)
+        properties_layout.addWidget(QLabel(self._t("name"))); properties_layout.addWidget(self.pattern_key)
+        properties_layout.addWidget(QLabel("Índices e destino da pasta selecionada"))
+        properties_layout.addWidget(self.destination_label); properties_layout.addStretch(1)
+        self.result_tabs.addTab(assay, "▣  Ensaio (Visualização)")
+        self.result_tabs.addTab(properties, "ⓘ  Propriedades")
+        right_layout.addWidget(self.result_tabs)
         columns.addWidget(right)
         columns.setStretchFactor(0, 2)
         columns.setStretchFactor(1, 5)
         columns.setStretchFactor(2, 4)
         columns.setSizes([280, 560, 480])
 
-        bottom = QHBoxLayout(); self.status = QLabel(""); self.status.setWordWrap(True); bottom.addWidget(self.status, 1)
+        footer = QFrame(); footer.setObjectName("studioFooter")
+        bottom = QHBoxLayout(footer); bottom.setContentsMargins(8, 4, 8, 4)
+        self.status = QLabel("●  Pronto     │     " + self._t("organization")); self.status.setWordWrap(True); bottom.addWidget(self.status, 1)
         self.save_button = QPushButton(self._t("save")); IconProvider.apply(self.save_button, "save")
         self.save_button.setObjectName("studioSaveButton")
         self.validate_button = QPushButton(self._t("validate")); IconProvider.apply(self.validate_button, "certificate")
@@ -233,11 +302,12 @@ class DocumentStudioDialog(QDialog):
         self.publish_button = QPushButton(self._t("publish_action")); IconProvider.apply(self.publish_button, "cloud_sync")
         self.publish_button.setObjectName("studioPublishButton")
         self.publish_button.setEnabled(False)
-        bottom.addWidget(self.save_button); bottom.addWidget(self.validate_button); bottom.addWidget(self.publish_button)
-        root.addLayout(bottom)
+        root.addWidget(footer)
         self.organization.currentIndexChanged.connect(self._organization_changed)
         self.tree.left_item_clicked.connect(self._tree_item_clicked)
         self.new_draft_button.clicked.connect(self._new_draft)
+        self.search.textChanged.connect(self._filter_tree)
+        self.configure_indexes_button.clicked.connect(self._configure_folder_binding)
         self.definition.textChanged.connect(self._refresh_preview)
         self.definition.textChanged.connect(self._invalidate_validation)
         self.pattern_key.textChanged.connect(self._invalidate_validation)
@@ -296,13 +366,15 @@ class DocumentStudioDialog(QDialog):
         if organization_id is None:
             return
         self.organization_id = organization_id
+        can_create_folder = self.context is None or self.context.has_permission("folder.create")
+        self.new_subfolder_button.setVisible(can_create_folder)
         self._invalidate_validation()
         self.draft_id = self.draft_revision = None
+        self._new_draft()
         self.editor_file_tab.setText("◇  untitled.json")
         self._populate_tree()
         self._refresh_published()
         self._refresh_history()
-        self._new_draft()
 
     def _populate_tree(self):
         self.tree.clear(); self.folder_names.clear()
@@ -319,7 +391,10 @@ class DocumentStudioDialog(QDialog):
             if parent_id in ancestors:
                 return
             for folder in sorted(by_parent.get(parent_id, []), key=lambda item: item.name.casefold()):
-                node = QTreeWidgetItem([folder.name]); node.setIcon(0, IconProvider.icon("folder"))
+                binding = self.bindings.get(str(folder.id), EMPTY_BINDING)
+                suffix = "  ·  Destino" if binding.get("destination") else (
+                    "  ·  Índices" if binding.get("indexes") else "")
+                node = QTreeWidgetItem([folder.name + suffix]); node.setIcon(0, IconProvider.icon("folder"))
                 node.setData(0, self.FOLDER_ROLE, folder.id); parent_item.addChild(node)
                 add_children(node, folder.id, ancestors + (parent_id,))
         add_children(folders_root, None)
@@ -329,7 +404,21 @@ class DocumentStudioDialog(QDialog):
         for draft in drafts:
             node = QTreeWidgetItem([f"{draft['name']}  ·  r{draft['revision']}"])
             node.setData(0, self.DRAFT_ROLE, draft["id"]); drafts_root.addChild(node)
+            if draft["id"] == self.draft_id:
+                self.tree.setCurrentItem(node)
         self.tree.expandAll()
+
+    def _filter_tree(self, text):
+        query = text.strip().casefold()
+        def visit(item):
+            child_visible = False
+            for index in range(item.childCount()):
+                child_visible = visit(item.child(index)) or child_visible
+            visible = not query or query in item.text(0).casefold() or child_visible
+            item.setHidden(not visible)
+            return visible
+        for index in range(self.tree.topLevelItemCount()):
+            visit(self.tree.topLevelItem(index))
 
     def _tree_item_clicked(self, item, _column):
         folder_id = item.data(0, self.FOLDER_ROLE)
@@ -339,22 +428,79 @@ class DocumentStudioDialog(QDialog):
         elif draft_id is not None:
             self._load_draft(int(draft_id))
 
-    def _bind_folder(self, folder_id):
+    def _create_subfolder(self):
+        parent_id = self.selected_folder_id
+        name, accepted = QInputDialog.getText(
+            self, self._t("new_subfolder"), self._t("folder_name"),
+        )
+        if not accepted:
+            return
         try:
-            definition = self._definition_from_editor(allow_invalid=True)
-            definition["folder_id"] = folder_id
-            self.definition.setPlainText(json.dumps(definition, ensure_ascii=False, indent=2))
-            self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
-            self.status.setText(self.destination_label.text())
+            folder = self.document_service.folder_service.create(
+                self.organization_id, name, parent_id,
+            )
+            self.document_service.audit.record(
+                "FOLDER_CREATED", organization_id=self.organization_id,
+                target_type="folder", target_id=folder.id,
+                description=f"Subpasta criada pelo Studio: {folder.name}",
+                details={"folder_name": folder.name, "parent_id": parent_id},
+            )
+            self._populate_tree()
+            stack = [self.tree.topLevelItem(index)
+                     for index in range(self.tree.topLevelItemCount())]
+            found = None
+            while stack and found is None:
+                current = stack.pop()
+                if current.data(0, self.FOLDER_ROLE) == folder.id:
+                    found = current
+                else:
+                    stack.extend(current.child(index) for index in range(current.childCount()))
+            if found is not None:
+                self.tree.setCurrentItem(found)
+                self._bind_folder(folder.id)
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
+    def _bind_folder(self, folder_id):
+        self.selected_folder_id = folder_id
+        self.configure_indexes_button.setEnabled(True)
+        binding = self.bindings.get(str(folder_id), EMPTY_BINDING)
+        role = "destino" if binding.get("destination") else (
+            "índices próprios" if binding.get("indexes") else "sem vínculo")
+        self.destination_label.setText(
+            f"Pasta selecionada: {self.folder_names[folder_id]} (ID: {folder_id}) · {role}")
+        self.status.setText(self.destination_label.text())
+
+    def _configure_folder_binding(self):
+        if self.selected_folder_id is None:
+            return
+        try:
+            dialog = BindingDialog(
+                self.bindings.get(str(self.selected_folder_id), EMPTY_BINDING), self)
+            if not dialog.exec():
+                return
+            self.bindings[str(self.selected_folder_id)] = dialog.binding
+            self._populate_tree()
+            self._invalidate_validation()
+            self._bind_folder(self.selected_folder_id)
         except Exception as exc:
             self._set_status(str(exc), error=True)
 
     def _new_draft(self):
         self.draft_id = self.draft_revision = None
         self._invalidate_validation()
+        self.bindings = {}
+        self.selected_folder_id = None
+        self.configure_indexes_button.setEnabled(False)
         self.pattern_key.clear()
-        self.definition.setPlainText('{\n  "folder_id": null,\n  "fields": [],\n  "indices": []\n}')
+        self.definition.setPlainText(json.dumps({
+            "name": "Novo padrão", "version": 1, "separator": "_",
+            "fields": [{"name": "codigo", "type": "string"}],
+            "classification": ["codigo"], "validation": [],
+        }, ensure_ascii=False, indent=2))
         self.code.clear(); self.result_fields.setRowCount(0)
+        if hasattr(self, "result_indices_table"):
+            self.result_indices_table.setRowCount(0)
         self.destination_label.setText(self._t("unbound")); self.test_result.setText(self._t("choose_draft"))
         self.result_destination.clear(); self.result_indices.clear(); self.status.clear()
 
@@ -362,6 +508,8 @@ class DocumentStudioDialog(QDialog):
         try:
             draft = self.pattern_service.get_draft(self.organization_id, draft_id)
             self.draft_id, self.draft_revision = draft["id"], draft["revision"]
+            self.bindings = draft.get("bindings", {})
+            self.selected_folder_id = None
             self.pattern_key.setText(draft["name"])
             self.editor_file_tab.setText(f"◇  {draft['name']}.json")
             self.definition.setPlainText(json.dumps(draft["definition"], ensure_ascii=False, indent=2))
@@ -369,7 +517,13 @@ class DocumentStudioDialog(QDialog):
             if folder_id in self.folder_names:
                 self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
             else:
-                self.destination_label.setText(self._t("unbound"))
+                destination_count = sum(bool(binding.get("destination"))
+                                        for binding in self.bindings.values())
+                self.destination_label.setText(
+                    f"{destination_count} destino(s) configurado(s)" if destination_count
+                    else self._t("unbound"))
+            self.configure_indexes_button.setEnabled(False)
+            self._populate_tree()
             self.status.clear()
         except Exception as exc:
             self._set_status(str(exc), error=True)
@@ -391,7 +545,9 @@ class DocumentStudioDialog(QDialog):
             fields = definition.get("fields", [])
             self.definition_preview.setRowCount(len(fields))
             for row, field in enumerate(fields):
-                for column, value in enumerate((field.get("key", ""), field.get("label", ""), field.get("type", ""))):
+                for column, value in enumerate((field.get("key", field.get("name", "")),
+                                                field.get("label", field.get("name", "")),
+                                                field.get("type", ""))):
                     self.definition_preview.setItem(row, column, QTableWidgetItem(str(value)))
             folder_id = definition.get("folder_id")
             if folder_id in self.folder_names:
@@ -404,9 +560,10 @@ class DocumentStudioDialog(QDialog):
             definition = self._definition_from_editor()
             result = self.pattern_service.save_draft(
                 self.organization_id, self.pattern_key.text().strip(), definition,
-                {"folder_id": definition.get("folder_id")}, draft_id=self.draft_id,
+                self.bindings, draft_id=self.draft_id,
                 expected_revision=self.draft_revision)
             self.draft_id, self.draft_revision = result["id"], result["revision"]
+            self.editor_file_tab.setText(f"◇  {self.pattern_key.text().strip()}.json")
             self._populate_tree(); self._set_status(self._t("saved", revision=result["revision"]))
         except Exception as exc:
             self._set_status(str(exc), error=True)
@@ -415,10 +572,14 @@ class DocumentStudioDialog(QDialog):
         self._invalidate_validation()
         try:
             definition = self._definition_from_editor()
-            result = self.pattern_service.validate_draft(self.organization_id, self.pattern_key.text().strip(), definition)
+            result = self.pattern_service.validate_draft(
+                self.organization_id, self.pattern_key.text().strip(), definition, self.bindings)
             self._validated_signature = self._current_signature(definition)
             self.publish_button.setEnabled(True)
-            self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
+            if result.get("folder_id") is None:
+                self._set_status(self._t("validated_destinations", count=result["destinations"]))
+            else:
+                self._set_status(self._t("validated", folder=result["folder_name"], folder_id=result["folder_id"]))
         except Exception as exc:
             self._set_status(str(exc), error=True)
 
@@ -426,19 +587,43 @@ class DocumentStudioDialog(QDialog):
         try:
             result = self.pattern_service.preview_draft(
                 self.organization_id, self.pattern_key.text().strip(),
-                self._definition_from_editor(), self.code.text().strip())
+                self._definition_from_editor(), self.code.text().strip(), self.bindings)
             self.test_result.setText(self._t("success")); self.test_result.setProperty("validationState", "valid")
-            self.result_fields.setRowCount(len(result["fields"]))
-            for row, field in enumerate(result["fields"]):
+            classification_fields = set(self._definition_from_editor().get("classification", []))
+            metadata = [field for field in result["fields"]
+                        if field.get("key", field.get("name")) not in classification_fields]
+            self.result_fields.setRowCount(len(metadata))
+            self.result_fields.setMaximumHeight(44 + max(1, len(metadata)) * 30)
+            for row, field in enumerate(metadata):
                 self.result_fields.setItem(row, 0, QTableWidgetItem(field["label"]))
                 self.result_fields.setItem(row, 1, QTableWidgetItem(str(field["value"])))
-            self.result_destination.setText(f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})")
-            own = [key for key, origin in result["index_origins"].items() if origin == "DOCUMENT_CODE"]
-            inherited = [key for key, origin in result["index_origins"].items() if origin == "INHERITED"]
-            self.result_indices.setText(f"{self._t('indices')}: {', '.join(own + inherited) or '—'}")
+            destination = f"{self._t('destination')}: {result['folder_name']} (ID: {result['folder_id']})"
+            if result.get("document_name"):
+                destination += f"\nNome gerado ({result['naming_locale']}): {result['document_name']}"
+            self.result_destination.setText(destination)
+            origin_labels = {
+                key: self.folder_names.get(int(origin), origin)
+                if str(origin).isdigit() else origin
+                for key, origin in result["index_origins"].items()
+            }
+            for key, origin in result["index_origins"].items():
+                if str(origin).isdigit():
+                    origin_labels[key] = ("Próprio" if int(origin) == self.selected_folder_id
+                                          else f"Herdado · {self.folder_names.get(int(origin), origin)}")
+            rendered = [f"{key}={value} · {origin_labels.get(key, '—')}"
+                        for key, value in result["indices"].items()]
+            self.result_indices_table.setRowCount(len(result["indices"]))
+            self.result_indices_table.setMaximumHeight(42 + len(result["indices"]) * 26)
+            self.result_fields.setMaximumHeight(42 + max(1, len(metadata)) * 26)
+            for row, (key, value) in enumerate(result["indices"].items()):
+                display = key.replace("_", " ").title()
+                for column, text in enumerate((display, str(value), str(origin_labels.get(key, "—")))):
+                    self.result_indices_table.setItem(row, column, QTableWidgetItem(text))
+            self.result_indices.setText(f"{self._t('indices')}: {', '.join(rendered) or '—'}")
         except Exception as exc:
             self.test_result.setText(f"{self._t('invalid')}: {exc}"); self.test_result.setProperty("validationState", "invalid")
             self.result_fields.setRowCount(0); self.result_destination.clear(); self.result_indices.clear()
+            self.result_indices_table.setRowCount(0)
         self.test_result.style().unpolish(self.test_result); self.test_result.style().polish(self.test_result)
 
     def _publish(self):
@@ -446,7 +631,16 @@ class DocumentStudioDialog(QDialog):
             definition = self._definition_from_editor()
             if self._validated_signature != self._current_signature(definition):
                 raise ValueError(self._t("validate_before_publish"))
-            result = self.pattern_service.publish(self.organization_id, self.pattern_key.text().strip(), definition)
+            confirmation = QMessageBox.question(
+                self, self._t("title"), self._t("confirm_publish"),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if confirmation != QMessageBox.StandardButton.Yes:
+                return
+            result = self.pattern_service.publish(
+                self.organization_id, self.pattern_key.text().strip(), definition,
+                bindings=self.bindings)
             self._invalidate_validation()
             self._set_status(self._t("published_ok", version=result["version"]))
             self._refresh_published(); self._refresh_history()
@@ -485,11 +679,11 @@ class DocumentStudioDialog(QDialog):
         except Exception as exc:
             self.history_status.setText(str(exc))
 
-    @staticmethod
-    def _fill_pattern_table(table, records):
+    def _fill_pattern_table(self, table, records):
         table.setRowCount(len(records))
+        status_labels = {"ACTIVE": self._t("active"), "INACTIVE": self._t("inactive")}
         for row, item in enumerate(records):
-            values = (item["pattern_key"], str(item["version"]), item["status"],
+            values = (item["pattern_key"], str(item["version"]), status_labels.get(item["status"], item["status"]),
                       item["definition_sha256"], item["published_at"])
             for column, value in enumerate(values):
                 cell = QTableWidgetItem(value)
@@ -516,7 +710,8 @@ class DocumentStudioDialog(QDialog):
 
     def _current_signature(self, definition):
         canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        return self.organization_id, self.pattern_key.text().strip(), canonical
+        bindings = json.dumps(self.bindings, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return self.organization_id, self.pattern_key.text().strip(), canonical, bindings
 
     def _invalidate_validation(self, *_):
         self._validated_signature = None
@@ -533,47 +728,3 @@ class _StudioTree(QTreeWidget):
             item = self.itemAt(event.position().toPoint())
             if item is not None:
                 self.left_item_clicked.emit(item, self.indexAt(event.position().toPoint()).column())
-
-
-class _JsonHighlighter(QSyntaxHighlighter):
-    """Add readable JSON token colors without changing the editable document."""
-
-    def __init__(self, document):
-        super().__init__(document)
-        self.theme_manager = IconProvider.manager().theme_manager
-        if self.theme_manager is not None:
-            self.theme_manager.changed.connect(self._theme_changed)
-        self._refresh_rules()
-
-    def _theme_changed(self, *_):
-        self._refresh_rules()
-        self.rehighlight()
-
-    def _refresh_rules(self):
-        theme = self.theme_manager.effective_theme() if self.theme_manager else "light"
-        colors = ({"number": "#8de08a", "literal": "#c3a6ff", "string": "#f2a75a", "key": "#68d8f3"}
-                  if theme == "dark" else
-                  {"number": "#15803d", "literal": "#7c3aed", "string": "#c2410c", "key": "#0875c9"})
-        self.rules = []
-        self._add_rule(r'(?<![\w.])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?', colors["number"])
-        self._add_rule(r'\b(?:true|false|null)\b', colors["literal"], bold=True)
-        self._add_rule(r'"(?:\\.|[^"\\])*"', colors["string"])
-        self._add_rule(r'"(?:\\.|[^"\\])*"(?=\s*:)', colors["key"], bold=True)
-
-    def _add_rule(self, pattern, color, *, bold=False):
-        style = QTextCharFormat()
-        style.setForeground(QColor(color))
-        if bold:
-            style.setFontWeight(700)
-        self.rules.append((QRegularExpression(pattern), style))
-
-    def highlightBlock(self, text):
-        matches = []
-        for pattern, style in self.rules:
-            iterator = pattern.globalMatch(text)
-            while iterator.hasNext():
-                match = iterator.next()
-                matches.append((match.capturedStart(), match.capturedLength(), style))
-        # Later key/string rules cover digits embedded in quoted values.
-        for start, length, style in matches:
-            self.setFormat(start, length, style)

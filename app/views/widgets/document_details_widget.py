@@ -31,6 +31,8 @@ class DocumentDetailsWidget(QFrame):
         self._document_id: int | None = None
         self.setObjectName("documentDetailsPanel")
         self._value_labels: dict[str, QLabel] = {}
+        self._row_labels: dict[str, QLabel] = {}
+        self._presentation_rows: list[tuple[QLabel, QLabel]] = []
         self._setup_ui()
         self.set_document(None)
 
@@ -56,6 +58,7 @@ class DocumentDetailsWidget(QFrame):
         content = QWidget()
         content.setObjectName("documentDetailsContent")
         form = QFormLayout(content)
+        self._metadata_form = form
         form.setContentsMargins(0, 8, 0, 8)
         form.setHorizontalSpacing(14)
         form.setVerticalSpacing(10)
@@ -88,8 +91,10 @@ class DocumentDetailsWidget(QFrame):
             value.setWordWrap(True)
             value.setTextInteractionFlags(value.textInteractionFlags())
             value.setObjectName("documentDetailValue")
+            caption_label = QLabel(f"{caption}:")
             self._value_labels[key] = value
-            form.addRow(f"{caption}:", value)
+            self._row_labels[key] = caption_label
+            form.addRow(caption_label, value)
 
         scroll.setWidget(content)
         layout.addWidget(scroll, 1)
@@ -144,6 +149,7 @@ class DocumentDetailsWidget(QFrame):
             self.original_name_label.setText("Selecione um documento na tabela")
             for label in self._value_labels.values():
                 label.setText("—")
+            self.set_classification([])
             return
 
         self.title_label.setText(document.name)
@@ -183,12 +189,30 @@ class DocumentDetailsWidget(QFrame):
             lines.append(f"{item['provider']} · {account}\n{location} · {item['sync_state']}\nVersão verificada: {version}")
         self._value_labels['replicas'].setText('\n\n'.join(lines) if lines else 'Nenhuma réplica vinculada')
 
+    def set_classification(self, fields):
+        for caption, value in self._presentation_rows:
+            self._metadata_form.removeRow(caption)
+            caption.deleteLater(); value.deleteLater()
+        self._presentation_rows = []
+        for field in fields or []:
+            caption = QLabel(f"{field['label']}:")
+            value = QLabel(str(field["value"]))
+            value.setObjectName("documentDetailValue")
+            value.setWordWrap(True)
+            value.setTextFormat(Qt.TextFormat.PlainText)
+            self._metadata_form.addRow(caption, value)
+            self._presentation_rows.append((caption, value))
+
     def apply_permissions(self, context):
         self._context = context
+        can_view_technical = context is None or context.has_permission("document.update")
+        for key in ("checksum", "path", "remote_id", "remote_version", "replicas"):
+            self._row_labels[key].setVisible(can_view_technical)
+            self._value_labels[key].setVisible(can_view_technical)
         self.set_actions_enabled(self._document_id is not None)
 
     def set_actions_enabled(self, enabled: bool) -> None:
-        permissions = {self.btn_open:"document.open",self.btn_favorite:"document.update",
+        permissions = {self.btn_open:"document.open",self.btn_favorite:"document.favorite",
                        self.btn_convert:"tools.use",self.btn_pdf:"tools.use",self.btn_trash:"document.delete"}
         for button, permission in permissions.items():
             permitted = self._context is None or self._context.has_permission(permission)

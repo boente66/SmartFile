@@ -128,7 +128,7 @@ class DocumentPattern:
             obj = json.loads(source, object_pairs_hook=_unique, parse_constant=_constant)
         except (ValueError, RecursionError) as exc:
             raise PatternError(f"JSON inválido: {exc}") from exc
-        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation",))
+        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation", "presentation", "naming"))
         if not isinstance(obj["name"], str) or not obj["name"].strip() or len(obj["name"]) > 100:
             _fail("Nome do padrão inválido.")
         if type(obj["version"]) is not int or not 1 <= obj["version"] <= 2147483647:
@@ -195,11 +195,91 @@ class DocumentPattern:
                 _fail("Booleanos aceitam apenas igualdade e diferença.")
             if not isinstance(rule.get("message", ""), str) or len(rule.get("message", "")) > 500:
                 _fail("Mensagem de validação inválida.")
+        presentation = obj.get("presentation", {})
+        _keys(presentation, (), ("name", "document_title_template", "fields", "field_order"))
+        if "name" in presentation and (not isinstance(presentation["name"], str)
+                                        or not presentation["name"].strip()
+                                        or len(presentation["name"]) > 120):
+            _fail("Nome amigável do padrão inválido.")
+        if "document_title_template" in presentation:
+            template = presentation["document_title_template"]
+            if not isinstance(template, str) or not template.strip() or len(template) > 255:
+                _fail("Modelo do título amigável inválido.")
+            tokens = re.findall(r"\{([^{}]+)\}", template)
+            if any(token not in definitions for token in tokens) or template.count("{") != len(tokens) or template.count("}") != len(tokens):
+                _fail("O título amigável contém referências de campo inválidas.")
+        configured_fields = presentation.get("fields", {})
+        if not isinstance(configured_fields, dict) or len(configured_fields) > MAX_FIELDS:
+            _fail("Configuração de apresentação dos campos inválida.")
+        allowed_config = {"label", "visible", "editable", "fixed_value", "default_value",
+                          "help_text", "validation_message", "value_labels", "searchable"}
+        for key, config in configured_fields.items():
+            if key not in definitions:
+                _fail("A apresentação aponta para um campo inexistente.")
+            _keys(config, (), allowed_config)
+            if "label" in config and (not isinstance(config["label"], str)
+                                      or not config["label"].strip() or len(config["label"]) > 100):
+                _fail(f"{key}: rótulo amigável inválido.")
+            for flag in ("visible", "editable", "searchable"):
+                if flag in config and type(config[flag]) is not bool:
+                    _fail(f"{key}: configuração {flag} deve ser booleana.")
+            if "help_text" in config and (not isinstance(config["help_text"], str) or len(config["help_text"]) > 500):
+                _fail(f"{key}: texto de orientação inválido.")
+            if "validation_message" in config and (not isinstance(config["validation_message"], str) or len(config["validation_message"]) > 500):
+                _fail(f"{key}: mensagem de validação inválida.")
+            if "fixed_value" in config and "default_value" in config:
+                _fail(f"{key}: informe valor fixo ou predefinido, não ambos.")
+            fixed = config.get("fixed_value", config.get("default_value"))
+            if fixed is not None:
+                if not isinstance(fixed, str):
+                    _fail(f"{key}: valores de apresentação devem ser segmentos de texto.")
+                value = _convert(fixed, definitions[key])
+                constraint = constraints[key]
+                if "allowed_values" in constraint and value not in constraint["allowed_values"]:
+                    _fail(f"{key}: valor predefinido não permitido.")
+            if config.get("visible", True) is False and fixed is None:
+                _fail(f"{key}: campos ocultos precisam de valor fixo ou predefinido.")
+            if config.get("editable", True) is False and fixed is None:
+                _fail(f"{key}: campos somente leitura precisam de valor fixo ou predefinido.")
+            labels = config.get("value_labels", {})
+            if not isinstance(labels, dict) or len(labels) > 1024 or any(
+                not isinstance(label, str) or len(label) > 100 for label in labels.values()
+            ):
+                _fail(f"{key}: rótulos para valores técnicos inválidos.")
+            if labels and "allowed_values" not in constraints[key]:
+                _fail(f"{key}: rótulos de valores exigem valores permitidos.")
+        order = presentation.get("field_order", list(definitions))
+        if (not isinstance(order, list) or len(order) != len(definitions)
+                or set(order) != set(definitions) or len(set(order)) != len(order)):
+            _fail("A ordem de apresentação precisa listar cada campo uma única vez.")
         self.name, self.version, self.separator = obj["name"], obj["version"], sep
         self.fields = MappingProxyType(definitions)
         self.classification = tuple(keys)
         self._constraints = constraints
         self._rules = tuple(MappingProxyType(r.copy()) for r in rules)
+        self.presentation = presentation
+        self.naming = obj.get("naming", {})
+        if self.naming:
+            _keys(self.naming, ("template",), ("locale",))
+            template = self.naming["template"]
+            locale = self.naming.get("locale", "system")
+            if not isinstance(template, str) or not template.strip() or len(template) > 240:
+                _fail("Modelo de nome documental inválido.")
+            if not isinstance(locale, str) or locale not in {"system", "pt-BR", "en-US", "en-GB", "de-DE", "ja-JP", "es-ES"}:
+                _fail("Localização de nome documental não suportada.")
+            tokens = re.findall(r"\{([^{}]+)\}", template)
+            if not tokens or template.count("{") != len(tokens) or template.count("}") != len(tokens):
+                _fail("Modelo de nome deve referenciar ao menos um campo.")
+            for token in tokens:
+                field_name, _, operation = token.partition(":")
+                if field_name not in definitions:
+                    _fail("Modelo de nome referencia campo inexistente.")
+                kind = definitions[field_name]["type"]
+                supported = {"string": {"", "upper", "lower"}, "int": {"", "number"},
+                             "decimal": {"", "number"}, "date": {"", "date.short"},
+                             "bool": {"", "bool.label"}}
+                if operation not in supported[kind]:
+                    _fail(f"Operação de nome incompatível com {field_name}.")
 
     def _check(self, name, value):
         if value is None:
@@ -226,6 +306,56 @@ class DocumentPattern:
             if left is None or right is None or not OPS[rule["operator"]](left, right):
                 _fail(rule.get("message") or "Condição de validação não satisfeita.")
         return result
+
+    def resolve_declared_indexes(self, values, specifications=None):
+        """Resolve definition-level field indexes through this canonical engine.
+
+        The original Studio contract resolves folder bindings in
+        ``_resolve_indexes``. This adapter exists for already-published
+        beta.10 definitions, whose indexes are declared as field references.
+        It intentionally reuses the same parsed values and origin vocabulary.
+        """
+        if specifications is None:
+            specifications = [
+                {"key": name, "field": name}
+                for name, field in self.fields.items()
+                if field.get("index", True)
+            ]
+        if not isinstance(specifications, list) or len(specifications) > 100:
+            _fail("Lista de índices inválida.")
+        by_key = {}
+        for item in specifications:
+            if (not isinstance(item, dict) or set(item) not in
+                    ({"key", "field"}, {"key", "inherits"})
+                    or not isinstance(item.get("key"), str) or not item["key"]
+                    or len(item["key"]) > 64 or item["key"] in by_key):
+                _fail("Vínculo de índice inválido.")
+            if "field" in item and item["field"] not in self.fields:
+                _fail("Índice aponta para campo inexistente.")
+            by_key[item["key"]] = item
+        cache, origins, visiting = {}, {}, set()
+
+        def resolve(key):
+            if key in cache:
+                return cache[key]
+            if key not in by_key or key in visiting:
+                _fail("Referência ou ciclo inválido na herança de índices.")
+            visiting.add(key)
+            item = by_key[key]
+            if "field" in item:
+                field = item["field"]
+                if field not in values:
+                    _fail("Valor do campo indexado não foi interpretado.")
+                value, origin = values[field], "DOCUMENT_CODE"
+            else:
+                value, origin = resolve(item["inherits"]), "INHERITED"
+            visiting.remove(key)
+            cache[key], origins[key] = value, origin
+            return value
+
+        for key in by_key:
+            resolve(key)
+        return cache, origins
 
     def _resolve_indexes(self, folders):
         """Valida árvore e acumula índices próprios com as respectivas origens."""
@@ -304,3 +434,48 @@ class DocumentPattern:
                               {k: values[k] for k in self.classification},
                               {k: v for k, v in values.items() if k not in self.classification},
                               origins)
+
+    def document_name(self, values, locale="system"):
+        """Render a stable, safe document title from already parsed values."""
+        if not self.naming:
+            return None, None
+        configured = self.naming.get("locale", "system")
+        if configured == "system":
+            locale = {"pt_BR": "pt-BR", "en": "en-US", "es": "es-ES"}.get(locale, "pt-BR")
+        else:
+            locale = configured
+        date_formats = {"pt-BR": ("%d/%m/%Y", "-"), "en-US": ("%m/%d/%Y", "-"),
+                        "en-GB": ("%d/%m/%Y", "-"), "de-DE": ("%d.%m.%Y", "."),
+                        "ja-JP": ("%Y/%m/%d", "-") , "es-ES": ("%d/%m/%Y", "-")}
+        fmt, safe_sep = date_formats[locale]
+        template = self.naming["template"]
+        def replace(match):
+            field_name, _, operation = match.group(1).partition(":")
+            value = values[field_name]
+            kind = self.fields[field_name]["type"]
+            if value is None:
+                return ""
+            if kind == "date":
+                if operation == "date.short":
+                    return value.strftime(fmt).replace("/", safe_sep)
+                return value.isoformat()
+            if operation == "upper": return str(value).upper()
+            if operation == "lower": return str(value).lower()
+            if operation == "number" and kind == "decimal":
+                return f"{value:.2f}".replace(".", "," if locale in {"pt-BR", "de-DE", "es-ES"} else ".")
+            if operation == "bool.label":
+                labels = {"pt-BR": ("ATIVO", "INATIVO"), "en-US": ("ACTIVE", "INACTIVE"),
+                          "en-GB": ("ACTIVE", "INACTIVE"), "es-ES": ("ACTIVO", "INACTIVO"),
+                          "de-DE": ("AKTIV", "INAKTIV"), "ja-JP": ("有効", "無効")}
+                return labels[locale][0 if value else 1]
+            return str(value)
+        title = re.sub(r"\{([^{}]+)\}", replace, template)
+        title = " ".join(title.split())
+        invalid = set('<>:"/\\|?*')
+        stem = title.rstrip(" .").split(".", 1)[0].upper()
+        reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                    *(f"LPT{i}" for i in range(1, 10))}
+        if (not title or title != title.rstrip(" .") or any(char in invalid for char in title)
+                or any(ord(c) < 32 for c in title) or stem in reserved):
+            _fail("Nome documental gerado inválido.")
+        return title[:220], locale

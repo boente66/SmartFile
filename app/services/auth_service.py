@@ -37,6 +37,7 @@ USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 class AuthService:
     def __init__(self, database: Database, session_context: SessionContext | None = None):
         self.database = database; self.session_context = session_context or SessionContext()
+        self.session_context.database = database
         self.users = UserRepository(database=database)
         self.members = OrganizationMemberRepository(database=database)
         self.sessions = SessionService(SessionRepository(database=database))

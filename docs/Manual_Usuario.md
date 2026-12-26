@@ -1,15 +1,42 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 2.1 — interface e captura dos temas atualizadas
+**Versão do manual:** 2.4 — Beta 11 organizacional, solicitações, entregas, visualização PDF e assinaturas
 
-**Atualizado em:** 14/12/2026
+**Atualizado em:** 26/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
 **Plataformas:** Linux e Windows
 
+## Mapa visual dos módulos
+
+As telas a seguir foram capturadas da interface Qt atual em 26/12/2026. O
+ambiente, os nomes e os documentos são fictícios; a página mostrada em Captura e
+PDF é uma folha de demonstração criada para esta captura. A navegação principal
+da versão documentada contém quatro módulos:
+
+| Módulo | Captura atual | O que reúne |
+|---|---|---|
+| Documentos | ![Módulo Documentos](images/modulos/documents.png) | GED local, pastas, filtros, favoritos e detalhes |
+| Converter | ![Módulo Converter](images/modulos/converter.png) | Seleção de origem, formato de saída e progresso |
+| Captura e PDF | ![Módulo Captura e PDF](images/modulos/capture_pdf.png) | Digitalização, páginas, geometria, preview e exportação |
+| Solicitações e Entregas | ![Módulo Solicitações e Entregas](images/modulos/deliveries.png) | Fluxo de atendimento, envio e acompanhamento por protocolo |
+
+As capturas representam o tema claro. O restante deste manual mantém imagens
+específicas de fluxos, temas e etapas quando ajudam a explicar uma operação.
+
+> **SmartFile 0.9.0-beta.11 — Edição Organizacional — versão sob testes.**
+> Uso exclusivo para avaliação técnica, testes progressivos e homologação.
+> Comercialização e utilização em ambientes críticos de produção não estão
+> autorizadas. Consulte [licença e distribuição](LICENCA_E_DISTRIBUICAO.md).
+
 > Este manual acompanha os fluxos presentes na branch de desenvolvimento. Os
 > recursos disponíveis podem variar conforme a versão instalada.
+
+Este guia é para quem usa o SmartFile no dia a dia. Procedimentos de instalação,
+atualização, backup e administração da empresa ficam no [Guia de TI e
+administradores](Manual_TI_Empresa.md). A configuração de tipos documentais é
+descrita no [manual para desenvolvedores](Manual_Desenvolvedor_Tipos_Documentais.md).
 
 ## 1. Apresentação
 
@@ -227,6 +254,8 @@ perfil não apaga pastas nem documentos.
 
 ## 6. Documentos
 
+![Documentos — tela atual do módulo com dados fictícios](images/modulos/documents.png)
+
 As capturas abaixo mostram a mesma tela com os temas escuro e claro. O tema é
 configurado em **Configurações → Aparência** e a preferência é salva por usuário.
 
@@ -248,20 +277,40 @@ documento no SQLite. O arquivo de origem não deve ser editado diretamente dentr
 do storage gerenciado.
 
 
-![Importação — seleção de arquivos e pasta lógica de destino](../assets/screenshots/smartfile-beta7-importar-documentos.png)
+![Documentos no tema escuro — listagem atual do GED](../assets/screenshots/smartfile-documentos-tema-escuro.png)
 
 ### Inclusão manual ou por código documental
 
-Ao adicionar um arquivo ou uma captura ao SmartFile, escolha a forma de inclusão:
+Ao adicionar um arquivo ou uma captura ao SmartFile, escolha uma das duas formas de inclusão:
 
-- **Manual:** selecione a pasta de destino, revise o título sugerido e informe
+- **Inclusão convencional:** selecione a pasta de destino, revise o título sugerido e informe
   uma descrição opcional. O documento é salvo nessa pasta.
-- **Automático:** informe o código documental. O padrão publicado identifica os
-  campos, a classificação e a pasta configurada para aquele tipo documental.
+- **Por código documental:** informe o código completo. O padrão publicado
+  interpreta e valida os campos tipados, identifica a classificação e a pasta
+  de destino, e pode gerar automaticamente um nome configurado no SmartFile
+  Studio. O código original permanece nos metadados e no histórico.
 
-O modo automático requer um padrão publicado para a organização. A configuração
-é administrativa e está descrita no [guia de tipos documentais para
-desenvolvedores](Manual_Desenvolvedor_Tipos_Documentais.md).
+Antes da gravação, confira os campos interpretados, a pasta e, quando configurado,
+o nome gerado. A inclusão ocorre em segundo plano; a barra de progresso acompanha
+as etapas de validação e gravação. O nome gerado é persistido com a localização
+usada e não muda quando o idioma do aplicativo for alterado depois.
+
+O modo por código requer um padrão publicado para a organização. A configuração
+administrativa, os tipos aceitos e a sintaxe de nomeação estão descritos no
+[guia de tipos documentais](Manual_Desenvolvedor_Tipos_Documentais.md) e no
+[manual do SmartFile Studio](studio/README.md).
+
+Capturas atuais do GED estão disponíveis nos temas
+[claro](../assets/screenshots/smartfile-documentos-tema-claro.png) e
+[escuro](../assets/screenshots/smartfile-documentos-tema-escuro.png). Para o
+SmartFile Studio, consulte a [galeria do ensaio e da inclusão atual nos três
+temas](studio/README.md#capturas-atuais-da-inclusão-por-código), incluindo nome
+previsto, progresso e apresentação final no GED. A captura recente do ensaio de
+inclusão por código está abaixo:
+
+![Inclusão por código com nome gerado — tema claro](studio/inclusao-codigo-tema-claro.png)
+
+As capturas antigas de importação beta foram removidas deste procedimento.
 
 ### Pesquisar e filtrar
 
@@ -373,7 +422,8 @@ ultrapassarem o novo limite.
 
 ## 6A. Conversor de arquivos
 
-![Conversor — entrada, formato de saída e progresso](../assets/screenshots/smartfile-beta7-conversor.png)
+![Converter — tela atual do módulo com arquivo de demonstração](images/modulos/converter.png)
+
 
 
 O módulo **Converter** aceita arquivos selecionados diretamente no computador ou
@@ -428,6 +478,8 @@ PDFs digitalizados sem camada de texto não podem ser pesquisados nesta fase. O
 visualizador não executa OCR automaticamente.
 
 ## 8. Captura e PDF
+
+![Captura e PDF — tela atual do módulo com uma página de demonstração](images/modulos/capture_pdf.png)
 
 **Captura e PDF** reúne a experiência de Scanner e PDF Tools em um único
 workspace, mantendo internamente separados os serviços de aquisição, composição,
@@ -514,13 +566,24 @@ troque a fonte para mesa/Flatbed.
 
 ## 9. Solicitações e Entregas
 
+![Solicitações e Entregas — tela atual do módulo com solicitação fictícia](images/modulos/deliveries.png)
+
 O painel **Solicitações e Entregas** atende dois casos de uso: responder a um
 pedido documental e enviar documentos diretamente para outro usuário/SmartFile.
 Ele não substitui a sincronização em nuvem nem o transporte NAS empresarial.
 
 ### Etapas e atalhos do painel
 
-![Solicitações — Entrada e preferências de avisos](../assets/screenshots/smartfile-beta7-solicitacoes-entrada.png)
+![Painel de Solicitações e Entregas no tema claro](./images/solicitacoes/evidencias/light-entrada.png)
+
+Cada linha mostra as iniciais e o nome do solicitante, o departamento de origem,
+o documento pedido, a data e a situação. A pesquisa filtra a etapa selecionada
+por solicitante, departamento, documento ou protocolo. A seleção abre à direita
+os detalhes históricos em modo somente leitura e as ações permitidas para a
+sessão atual.
+
+![Solicitação selecionada com identificação e detalhes](./images/solicitacoes/evidencias/light-solicitacao_selecionada.png)
+
 
 
 As etapas **Entrada**, **Atendimento**, **Preparação**, **Entrega** e
@@ -533,9 +596,70 @@ para consultar protocolos destinados a você.
 complementares. Na etapa Preparação, selecione uma solicitação atendida para
 usar **Preparar entrega da solicitação**. Marcar atendida não prova a entrega.
 
+**Nova solicitação** abre um formulário separado do atendimento. O solicitante
+é preenchido pela sessão autenticada. Responsável e destinatário são escolhas
+operacionais distintas. Nas listas de entrega, o SmartFile identifica remetente,
+destinatário, departamento, arquivos, data, protocolo e situação sem confundir a
+quantidade de protocolos com a quantidade de arquivos.
+
+![Formulário separado de nova solicitação](./images/solicitacoes/evidencias/light-nova_solicitacao.png)
+![Entrega de documentos na lista de envios](./images/solicitacoes/evidencias/light-entregas_enviadas.png)
+
 As opções **Som para novas solicitações** e **Animação para novas solicitações**
 controlam avisos de novos pedidos. Desmarcá-las não impede o recebimento.
 Selecione **Atualizar** para consultar novamente a fila.
+
+### Passo a passo do atendimento
+
+**Quem solicita:**
+
+1. Abra **Solicitações e Entregas** e deixe a etapa **Entrada** selecionada.
+2. Em **Documento solicitado**, escreva um título claro, por exemplo
+   `Comprovante de endereço`. Em **Descrição**, diga o formato, período ou
+   finalidade necessária; não inclua senha ou dado sigiloso que não seja preciso.
+3. Selecione um membro ativo em **Responsável**. Se ninguém for escolhido, o
+   pedido fica sem responsável atribuído.
+4. Defina um prazo se o recurso de prazos estiver habilitado na organização.
+5. Clique em **Criar solicitação**. O item aparece na fila e em **Criadas por
+   mim**. Se a instalação de destino estiver offline, o pedido fica registrado
+   localmente e o estado da comunicação informa a indisponibilidade.
+
+**Quem atende:**
+
+1. Abra o pedido em **Entrada** e confira título, descrição e prazo.
+2. No seletor ao lado de **Atualizar estado**, escolha **Iniciar atendimento**
+   e clique em **Atualizar estado**. O pedido passa à etapa **Atendimento**.
+3. Localize ou importe o documento na organização correta. Confira se o arquivo
+   está legível, completo e corresponde ao pedido. Não substitua o original sem
+   necessidade.
+4. Selecione o pedido novamente, escolha **Marcar atendida** e clique em
+   **Atualizar estado**. Ele passa à etapa **Preparação**. Esse estado registra
+   que o material está pronto; ainda não significa que foi enviado.
+5. Na etapa **Preparação**, selecione o pedido e clique em **Preparar entrega da
+   solicitação**. A cesta fica associada ao solicitante e ao pedido.
+6. Clique em **Selecionar documentos**, marque os itens necessários e confirme
+   **Adicionar à cesta**. Confira a quantidade e o tamanho indicados.
+7. Confirme destinatário e instalação, escreva uma mensagem se ajudar o
+   solicitante e clique em **Enviar e gerar protocolo**.
+8. Acompanhe o envio em **Enviados**. O sistema só considera a transferência
+   concluída depois de receber e validar todos os arquivos pelo SHA-256. Em caso
+   de destinatário offline, o envio permanece em fila para nova tentativa.
+
+**Quem recebe:**
+
+1. Abra **Recebidos** e selecione o protocolo correspondente.
+2. Clique em **Visualizar** para abrir o PDF no leitor interno, em **Download**
+   para salvar uma cópia, ou em **Adicionar ao SmartFile** para importar o arquivo
+   para sua organização.
+3. Confira o remetente, o protocolo e o conteúdo. Depois, clique em **Confirmar
+   recebimento**. Essa confirmação conclui o protocolo e a solicitação ligada a
+   ele. **Visualizar** registra a abertura, mas não substitui a confirmação.
+4. Use **Ver comprovante** para consultar o recibo quando ele estiver disponível.
+
+As mudanças de estado são sequenciais: **Aberta → Em atendimento → Atendida →
+Em entrega → Entregue → Concluída**. Cancelamento só é permitido antes da
+conclusão. Uma solicitação vencida recebe indicação de atraso; o atraso não é um
+estado escolhido manualmente.
 
 ### Caso de uso: solicitar e receber um documento
 
@@ -560,7 +684,6 @@ Selecione **Atualizar** para consultar novamente a fila.
    e conclui a solicitação associada.
 
 
-![Solicitações — Preparação de uma solicitação atendida](../assets/screenshots/smartfile-beta7-solicitacoes-preparacao.png)
 
 ### Caso de uso: envio direto
 
@@ -576,6 +699,8 @@ Selecione **Atualizar** para consultar novamente a fila.
 6. Informe uma mensagem opcional e envie. O protocolo é criado sem uma
    solicitação associada.
 
+![Cesta de entrega — itens, destinatário, instalação e mensagem](./images/solicitacoes/evidencias/light-cesta_de_documentos.png)
+
 ### Destinatário offline
 
 Se o destinatário não responder, a entrega permanece **QUEUED**. O SmartFile
@@ -587,14 +712,11 @@ temporária, sem traceback na interface. O primeiro evento é registrado para
 diagnóstico e repetições equivalentes são agregadas para não poluir o log.
 
 
-![Entregas — protocolos e ação Tentar novamente](../assets/screenshots/smartfile-beta7-solicitacoes-entrega.png)
 
 
-![Solicitações — filtro Finalizadas sem itens](../assets/screenshots/smartfile-beta7-solicitacoes-finalizadas.png)
 
 ### Configuração LAN
 
-![Dispositivos SmartFile — descoberta e instalações autorizadas](../assets/screenshots/smartfile-beta7-dispositivos-lan.png)
 
 
 OWNER ou ADMIN pode usar **Configurar LAN** para definir o endereço atual e a
@@ -644,11 +766,72 @@ criptográfica real no PDF.
 O original é preservado. A senha e a chave privada não são armazenadas. O suporte
 inicial é PAdES-B-B; não se deve considerar implementado certificado A3 ou PAdES-LT/LTA.
 
+![Visualizador PDF atual — página, miniatura, pesquisa e informações](./images/assinaturas/visualizador-pdf.png)
+
+![Janela de assinatura digital A1 — amostra fictícia, sem certificado real](./images/assinaturas/assinatura-digital-a1.png)
+
+#### Aplicar uma assinatura digital A1
+
+1. Abra o documento PDF que pode ser assinado e confira se está usando a cópia
+   correta. PDFs recebidos pelo protocolo também podem ser visualizados e
+   assinados depois de salvos/importados.
+2. No visualizador, clique em **Assinar digitalmente**. Essa ação fica
+   indisponível para o original canônico aberto em modo somente leitura.
+3. Clique em **Selecionar…** e escolha seu arquivo de certificado A1 `.pfx` ou
+   `.p12`. Informe a senha do certificado no campo **Senha**; não compartilhe
+   nem salve essa senha em outro campo.
+4. Preencha **Nome do assinante**. Motivo, localização e contato são opcionais.
+5. Selecione o perfil disponível, **PAdES-B-B**. Para carimbo de tempo, informe
+   somente uma URL RFC 3161 confiável; deixe em branco se não houver serviço
+   configurado.
+6. Para uma marca visível, marque **Criar campo visível**, escolha a página e
+   desenhe/ajuste a área no preview. Para assinatura sem marca visível, deixe a
+   opção desmarcada; a assinatura criptográfica continua sendo gravada no PDF.
+7. Confira **Saída**. O SmartFile sugere um novo nome terminado em
+   `_assinado.pdf`; escolha outro destino se necessário. Não use o mesmo caminho
+   do original.
+8. Selecione **OK** e aguarde a barra de progresso. Quando perguntado, escolha
+   se deseja importar o PDF assinado como um novo documento do SmartFile.
+9. Reabra o resultado ou use **Validar assinaturas** para inspecionar as
+   assinaturas detectadas e o estado informado pelo validador.
+
+Se o certificado estiver expirado, inválido ou com senha incorreta, a assinatura
+não será concluída. Uma assinatura pode ser criptograficamente válida e ainda
+assim exibir alerta sobre cadeia de confiança ou revogação; confira os detalhes
+da validação e a política da sua organização. O SmartFile não substitui a
+avaliação jurídica do certificado.
+
 ### Assinatura manuscrita eletrônica
 
 A assinatura manuscrita insere uma representação visual no documento. Ela não é
 equivalente a uma assinatura digital baseada em certificado e não oferece, sozinha,
 prova criptográfica de integridade.
+
+![Assinatura manuscrita — posicionamento visual em cópia fictícia](./images/assinaturas/assinatura-manuscrita-posicionamento.png)
+
+#### Aplicar uma marca manuscrita
+
+1. Abra o PDF e selecione **Assinatura manuscrita**.
+2. Na primeira etapa, desenhe a marca com mouse, toque ou caneta, ou use
+   **Importar imagem** para uma imagem PNG, JPEG ou WEBP. Prefira uma imagem
+   própria e autorizada.
+3. Ajuste espessura/cor se estiver desenhando. Use **Desfazer**, **Refazer** ou
+   **Limpar** para corrigir a marca.
+4. Clique em **Posicionar na página**. Na prévia, arraste ou redimensione a marca
+   para a área desejada e selecione a página correta.
+5. Informe o nome se desejar e marque a legenda para incluir nome, data e
+   “Assinado eletronicamente”. Confira **Novo PDF** e escolha uma saída diferente
+   do original.
+6. Opcionalmente, configure o QR de validação se a organização oferecer esse
+   serviço. O QR identifica um registro do original; ele não transforma a marca
+   manuscrita em assinatura criptográfica.
+7. Clique em **Salvar novo PDF**. Aguarde a conclusão e, se necessário, importe
+   o resultado como novo documento.
+
+Esta opção acrescenta uma imagem ao PDF. Ela não comprova identidade nem protege
+contra alterações. Alterar um PDF que já contém assinatura digital pode
+invalidar assinaturas existentes; preserve o original e faça qualquer alteração
+somente em uma cópia autorizada.
 
 ## 11. Nuvem
 
@@ -1173,14 +1356,16 @@ Nesta versão não estão incluídos:
 Para encerrar a sessão, utilize **Conta → Sair**. O logout revoga a sessão atual e
 retorna à tela de login. Depois disso, a aplicação pode ser fechada normalmente.
 
-## 17. Instalação da versão beta no Linux
+## 17. Instalação e disponibilidade da Beta 11
 
-Em sistemas amd64 com base Ubuntu 22.04 ou 24.04, incluindo versões compatíveis
-do Linux Mint e Zorin OS, instale o pacote
-baixado na página permanente da
-[Release 0.9.0 Beta 10](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10).
-O usuário também pode abrir o `.deb` pelo gerenciador de arquivos e selecionar
-**Instalar**. Pelo terminal:
+Os instaladores da Beta 11 ainda dependem de builds e validação por plataforma.
+Não use os artefatos beta.10 como se fossem beta.11. Os links diretos e checksums
+serão adicionados à página de [Releases](https://github.com/boente66/SmartFile/releases)
+somente após a publicação de cada artefato executável.
+
+Quando um pacote Linux compatível estiver disponível, confira a versão,
+arquitetura, checksum SHA-256 e limitações descritas na Release antes de instalar.
+O procedimento beta.10 abaixo é apenas histórico e não identifica a Beta 11:
 
 ```bash
 cd ~/Downloads
@@ -1425,11 +1610,3 @@ experimental/assistiva, ainda não homologada para todos os formatos.
 
 Consulte também [Privacidade empresarial](PRIVACIDADE_EMPRESARIAL.md) e o
 [relatório da auditoria](AUDITORIA_EMPRESARIAL_0.9.0-beta.10.md).
-
-### Telas empresariais da beta.10
-
-Capturas da interface real com dados demonstrativos.
-
-![Modo Design Corporativo — prévia antes de salvar](../assets/screenshots/smartfile-beta10-modo-design.png)
-
-![Auditoria empresarial — filtros e identificação por usuário e instalação](../assets/screenshots/smartfile-beta10-auditoria.png)

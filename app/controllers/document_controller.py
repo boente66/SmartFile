@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, QProgressDialog
 
 from app.controllers.convert_controller import ConvertController
 from app.controllers.pdf_controller import PDFController
@@ -250,6 +250,8 @@ class DocumentController:
         worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Importação", message) if current() else None)
         worker.finished.connect(lambda w=worker:self._cleanup_import(w))
         worker.finished.connect(worker.deleteLater)
+        self.view.btn_import.setEnabled(False)
+        worker.start()
 
     def on_import_document_by_code(self):
         if self._import_worker is not None:
@@ -273,26 +275,48 @@ class DocumentController:
             org_id = values["organization_id"]
             actor = self.service.audit.capture(org_id)
             if values["mode"] == "manual":
-                add_document = lambda progress, cancelled: self.service.import_document(
-                    source, values["folder_id"], organization_id=org_id, title=values["title"],
-                    description=values["description"], source_type="IMPORT",
-                    sync_cloud=values["sync_cloud"], cancelled=cancelled)
+                def add_document(progress, cancelled):
+                    progress(1, "Preparando inclusão convencional")
+                    progress(20, "Destino e permissões validados")
+                    progress(-1, "Verificando integridade e gravando documento")
+                    document = self.service.import_document(
+                        source, values["folder_id"], organization_id=org_id, title=values["title"],
+                        description=values["description"], source_type="IMPORT",
+                        sync_cloud=values["sync_cloud"], cancelled=cancelled)
+                    progress(100, "Inclusão local concluída")
+                    return document
             else:
                 add_document = lambda progress, cancelled: self.pattern_service.add_document(
                     org_id, values["code"], source, sync_cloud=values["sync_cloud"],
-                    cancelled=cancelled)
+                    cancelled=cancelled, progress=progress)
             worker = FileOperationWorker(
                 add_document, audit_actor=actor)
             self._import_worker = worker
+            self.view.progress.start("Preparando inclusão documental")
+            progress_dialog = QProgressDialog("Preparando inclusão documental", "", 0, 100, self.view)
+            progress_dialog.setWindowTitle("Adicionando documento ao GED")
+            progress_dialog.setCancelButton(None)
+            progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            progress_dialog.setMinimumDuration(0)
+            progress_dialog.setValue(0)
+            progress_dialog.show()
+            worker.progress.connect(
+                lambda value, message: self._update_document_progress(
+                    worker, progress_dialog, value, message),
+                Qt.ConnectionType.QueuedConnection,
+            )
             def complete(document):
                 if self._import_worker is not worker:
                     return
+                self.view.progress.finish("Inclusão local concluída")
                 self._current_folder_id = document.folder_id
                 self._refresh_folders(); self.on_refresh_documents(); self._auto_sync()
                 QMessageBox.information(self.view, "Adicionar ao GED", f"Documento adicionado: {document.name}")
             worker.succeeded.connect(complete)
             worker.failed.connect(lambda message: QMessageBox.warning(self.view, "Adicionar ao GED", message))
             worker.finished.connect(lambda w=worker: self._cleanup_import(w))
+            worker.finished.connect(lambda: self._close_document_progress(progress_dialog),
+                                    Qt.ConnectionType.QueuedConnection)
             worker.finished.connect(worker.deleteLater)
             worker.start()
         except Exception as exc:
@@ -316,13 +340,28 @@ class DocumentController:
             ).exec()
         except Exception as exc:
             QMessageBox.warning(self.view, "SmartFile Studio", str(exc))
-        self.view.btn_import.setEnabled(False)
-        worker.start()
 
     def _cleanup_import(self, worker):
         if self._import_worker is worker:
             self._import_worker = None
+            self.view.btn_import.setEnabled(True)
             self.view.apply_cloud_permissions(self.session_context)
+
+    def _update_document_progress(self, worker, dialog, value, message):
+        if self._import_worker is not worker:
+            return
+        self.view.progress.update(value, message)
+        dialog.setLabelText(message)
+        if value < 0:
+            dialog.setRange(0, 0)
+        else:
+            if dialog.maximum() == 0:
+                dialog.setRange(0, 100)
+            dialog.setValue(value)
+
+    def _close_document_progress(self, dialog):
+        dialog.close()
+        self.view.progress.finish("Inclusão encerrada")
 
     def on_search_documents(self, term: str):
         self._current_search = term
@@ -390,6 +429,11 @@ class DocumentController:
         document = self.service.get_document(document_id)
         self.view.show_document_details(document)
         if document is not None:
+            self.view.details.set_classification(
+                self.pattern_service.document_presentation(
+                    self.service.active_organization_id, document_id,
+                )
+            )
             self.view.details.set_replicas(self.service.document_replicas(document_id))
 
     def on_folder_selected(self, folder_id):
@@ -442,7 +486,9 @@ class DocumentController:
             QMessageBox.information(self.view, "Pastas", "Selecione uma pasta para excluir.")
             return
         answer = QMessageBox.question(
-            self.view, "Excluir pasta", "Excluir esta pasta lógica e suas subpastas?"
+            self.view,
+            "Excluir pasta",
+            "Excluir esta pasta lógica e suas subpastas? Documentos sem classificação serão movidos para a raiz da organização. A exclusão será bloqueada se houver documentos classificados ou padrões/rascunhos dependentes.",
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -923,12 +969,23 @@ class DocumentController:
         try:self.service.restore_document(document_id); self._refresh_documents(); self.view.set_status("Documento restaurado")
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
     def on_permanent_delete_document(self,document_id):
-        if QMessageBox.question(self.view,"Excluir definitivamente","Esta ação não pode ser desfeita. Continuar?")!=QMessageBox.StandardButton.Yes:return
-        try:self.service.permanently_delete_document(document_id); self._refresh_documents(); self._notify_transport_jobs()
+        if QMessageBox.question(self.view,"Excluir definitivamente","O conteúdo será removido permanentemente. Se houver classificação, o snapshot imutável continuará preservado para rastreabilidade. Continuar?")!=QMessageBox.StandardButton.Yes:return
+        try:
+            self.service.permanently_delete_document(document_id)
+            # A exclusão pode ser disparada por uma QAction dentro do menu de contexto.
+            # Recriar as linhas da tabela antes de QMenu.exec() retornar pode encerrar
+            # o processo Qt ao destruir os itens ainda usados pelo menu.
+            QTimer.singleShot(0, self._refresh_documents)
+            self._notify_transport_jobs()
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
     def on_empty_trash(self):
-        if QMessageBox.question(self.view,"Esvaziar lixeira","Excluir definitivamente todos os documentos da lixeira?")!=QMessageBox.StandardButton.Yes:return
-        try:count=self.service.empty_trash(); self._refresh_documents(); self.view.set_status(f"Lixeira esvaziada: {count} documento(s)"); self._notify_transport_jobs()
+        if QMessageBox.question(self.view,"Esvaziar lixeira","Excluir permanentemente o conteúdo de todos os itens da lixeira? Snapshots imutáveis de classificação serão preservados.")!=QMessageBox.StandardButton.Yes:return
+        try:
+            count=self.service.empty_trash()
+            # Adia a reconstrução da tabela até o menu de contexto ser fechado.
+            QTimer.singleShot(0, self._refresh_documents)
+            self.view.set_status(f"Lixeira esvaziada: {count} documento(s)")
+            self._notify_transport_jobs()
         except Exception as exc:QMessageBox.warning(self.view,"Lixeira",str(exc))
 
     def on_recalculate_storage(self):
@@ -1029,7 +1086,7 @@ class DocumentController:
 
         try:
             if self.session_context:
-                self.session_context.require_permission("document.update")
+                self.session_context.require_permission("document.delete")
             deleted = self.service.delete_document(document_id)
             if deleted:
                 self.view.set_status("Documento movido para a lixeira")

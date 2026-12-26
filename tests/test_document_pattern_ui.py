@@ -1,9 +1,9 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QDialogButtonBox, QSplitter
+from PyQt6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QMessageBox, QSplitter
 
 from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
@@ -55,7 +55,72 @@ def test_document_code_dialog_is_readonly_and_invalidates_changes(tmp_path):
     dialog.close(); db.close(); _APP.processEvents()
 
 
-def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
+def test_document_code_dialog_exposes_only_conventional_and_code_modes(tmp_path):
+    db = Database(str(tmp_path / "friendly-form.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    folder_id = db.connect().execute(
+        "INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')",
+        (organization["id"], "Rescisões", "now", "now"),
+    ).lastrowid
+    service = DocumentPatternService(db)
+    definition = {
+        "name": "RH", "version": 1, "separator": "_",
+        "fields": [
+            {"name": "unidade", "type": "int", "allowed_values": [65, 70]},
+            {"name": "matricula", "type": "string", "max_length": 20},
+            {"name": "data", "type": "date", "format": "ddMMyyyy"},
+        ],
+        "classification": ["unidade"],
+        "presentation": {
+            "name": "Rescisão de colaborador",
+            "document_title_template": "Rescisão - Matrícula {matricula}",
+            "field_order": ["unidade", "matricula", "data"],
+            "fields": {
+                "unidade": {"label": "Unidade", "fixed_value": "65", "visible": False, "editable": False},
+                "matricula": {"label": "Matrícula", "help_text": "Informe o identificador do colaborador."},
+                "data": {"label": "Data de rescisão", "help_text": "Formato: ddMMyyyy."},
+            },
+        },
+    }
+    service.publish(organization["id"], "rh.rescisao", definition, bindings={
+        str(folder_id): {"indexes": {"unidade": 65}, "destination": True, "inherit": True},
+    })
+    organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
+    dialog = DocumentCodeDialog(service, [organization_model])
+
+    assert dialog.mode.count() == 2
+    assert [dialog.mode.itemData(index) for index in range(dialog.mode.count())] == ["manual", "automatic"]
+    assert dialog.findChild(QComboBox, "documentFriendlyPattern") is None
+    dialog.close(); db.close(); _APP.processEvents()
+
+
+def test_smart_search_uses_original_code_and_configured_metadata(tmp_path):
+    from app.repositories.document_repository import DocumentRepository
+
+    db = Database(str(tmp_path / "searchable-classification.db"))
+    organization = db.fetch_one("SELECT id FROM organizations WHERE is_default=1")
+    source = tmp_path / "classified.txt"
+    source.write_text("content")
+    documents = DocumentService(database=db)
+    document = documents.import_document(str(source), organization_id=organization["id"])
+    pattern = db.connect().execute(
+        "INSERT INTO document_patterns(organization_id,pattern_key,version,definition_json,definition_sha256,status,published_at) VALUES (?, 'search.test', 1, '{}', 'hash', 'ACTIVE', 'now')",
+        (organization["id"],),
+    ).lastrowid
+    db.connect().execute(
+        """INSERT INTO document_classifications(document_id,organization_id,original_code,pattern_id,
+           pattern_version,indices_json,metadata_json,index_origins_json,destination_folder_id,created_at,
+           searchable_fields_json) VALUES (?, ?, 'HR_8274', ?, 1, '{}', ?, '{}', 1, 'now', '[\"employee\"]')""",
+        (document.id, organization["id"], pattern, '{"employee":"8274","secret":"private"}'),
+    )
+    repository = DocumentRepository(database=db)
+    assert [item.id for item in repository.smart_search(["8274"], organization_id=organization["id"])] == [document.id]
+    assert [item.id for item in repository.smart_search(["HR_8274"], organization_id=organization["id"])] == [document.id]
+    assert repository.smart_search(["private"], organization_id=organization["id"]) == []
+    db.close()
+
+
+def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path, monkeypatch):
     import json
 
     db = Database(str(tmp_path / "studio-ui.db"))
@@ -76,12 +141,12 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
                      pos=dialog.tree.visualItemRect(folder_item).center())
     _APP.processEvents()
-    definition = json.loads(dialog.definition.toPlainText())
-    assert definition["folder_id"] == folder_id
+    assert dialog.selected_folder_id == folder_id
 
     dialog.pattern_key.setText("studio.employee")
-    definition["fields"] = [{"key": "employee", "label": "Matrícula", "type": "integer"}]
-    definition["indices"] = [{"key": "employee", "field": "employee"}]
+    definition = {"name": "Matrícula", "version": 1, "separator": "_",
+                  "fields": [{"name": "employee", "type": "int"}],
+                  "classification": ["employee"], "validation": []}
     dialog.definition.setPlainText(json.dumps(definition))
     assert not dialog.publish_button.isEnabled()
     dialog.save_button.click()
@@ -92,17 +157,31 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path):
     QTest.mouseClick(dialog.tree.viewport(), Qt.MouseButton.LeftButton,
                      pos=dialog.tree.visualItemRect(draft_item).center())
     assert dialog.pattern_key.text() == "studio.employee"
+    dialog._bind_folder(folder_id)
+    def configure_binding():
+        binding_dialog = _APP.activeModalWidget()
+        binding_dialog.indexes.setPlainText('{"employee": 1024}')
+        binding_dialog.destination.setChecked(True)
+        binding_dialog.accept()
+    QTimer.singleShot(0, configure_binding)
+    dialog.configure_indexes_button.click()
+    assert dialog.bindings[str(folder_id)]["destination"]
     dialog.code.setText("1024"); dialog.run_test_button.click()
-    assert dialog.result_fields.rowCount() == 1
+    assert dialog.result_fields.rowCount() == 0  # classification index is shown in its dedicated table
+    assert dialog.result_indices_table.rowCount() == 1
+    assert dialog.result_indices_table.item(0, 1).text() == "1024"
     assert dialog.result_destination.text().endswith(f"(ID: {folder_id})")
     dialog.validate_button.click()
     assert "Padrão válido" in dialog.status.text()
+    assert "None" not in dialog.status.text()
     assert dialog.publish_button.isEnabled()
-    dialog.definition.setPlainText(json.dumps(definition | {"new_property": True}))
+    changed = definition | {"version": 2}
+    dialog.definition.setPlainText(json.dumps(changed))
     assert not dialog.publish_button.isEnabled()
-    definition["new_property"] = True
     dialog.definition.setPlainText(json.dumps(definition))
     dialog.validate_button.click()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
     dialog.publish_button.click()
     assert pattern_service.history(organization["id"], "studio.employee")[0]["status"] == "ACTIVE"
+    assert dialog.published_table.item(0, 2).text() == "Ativo"
     dialog.close(); db.close(); _APP.processEvents()

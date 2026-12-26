@@ -30,12 +30,12 @@ class DeliveryHttpClient:
                     while chunk := handle.read(1024 * 1024):
                         if cancelled and cancelled(): raise InterruptedError("Envio cancelado.")
                         connection.send(chunk); sent += len(chunk)
-                        if progress: progress(int(sent * 90 / total), f"Enviando {item.logical_name}")
+                        if progress:
+                            progress(min(99, int(sent * 100 / total)), f"Enviando {item.logical_name}")
                 self._response(connection)
             connection.close(); connection = self._connection(delivery.recipient_host, delivery.recipient_port)
             connection.request("POST", f"/api/v1/deliveries/{quote(delivery.protocol_number)}/complete", b"{}", headers)
             result = self._response(connection)
-            if progress: progress(100, "Entrega verificada pelo destinatário")
             return result
         except InterruptedError: raise
         except (OSError, TimeoutError, http.client.HTTPException, ValueError) as exc:

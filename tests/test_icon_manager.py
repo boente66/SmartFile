@@ -2,6 +2,7 @@ from pathlib import Path
 import ast
 
 from PyQt6.QtCore import QSize
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication, QPushButton
 
 from app.database.database import Database
@@ -36,6 +37,7 @@ def test_icon_engine_renders_current_theme_and_refreshes_controls(tmp_path):
     icon = IconProvider.icon("business")
     button = QPushButton()
     IconProvider.apply(button, "business", QSize(24, 24))
+    assert button.property("smartfileIconName") == "business"
     light_colors = _opaque_colors(icon.pixmap(24, 24))
 
     manager.theme = "dark"
@@ -46,6 +48,12 @@ def test_icon_engine_renders_current_theme_and_refreshes_controls(tmp_path):
     assert "#e7edf5" in dark_colors
     assert light_colors != dark_colors
     assert not button.icon().pixmap(24, 24).isNull()
+    manager.theme = "smartfile"
+    manager.apply()
+    smartfile_colors = _opaque_colors(icon.pixmap(24, 24))
+    disabled_colors = _opaque_colors(icon.pixmap(24, 24, mode=QIcon.Mode.Disabled))
+    assert smartfile_colors
+    assert disabled_colors and disabled_colors != smartfile_colors
 
     manager.deleteLater()
     database.close()

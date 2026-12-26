@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import json
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -62,6 +63,52 @@ def test_folders_support_subfolders_rename_move_and_safe_delete(tmp_path: Path):
 
     assert service.delete_folder(finance.id) is True
     assert service.folder_service.list_folders(organization_id) == []
+
+
+def test_folder_delete_blocks_active_pattern_destination_and_keeps_tree(tmp_path: Path):
+    import json
+    import hashlib
+    service = DocumentService(db_path=str(tmp_path / "pattern-folder.db"))
+    organization_id = service.active_organization_id
+    destination = service.folder_service.create(organization_id, "Destino")
+    definition = {"name": "Teste", "version": 1, "separator": "_", "fields": [],
+                  "classification": []}
+    canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    cursor = service.database.execute_query(
+        """INSERT INTO document_patterns(
+               organization_id,pattern_key,version,definition_json,definition_sha256,
+               status,published_at) VALUES (?,?,?,?,?,'ACTIVE','2026-12-19T00:00:00Z')""",
+        (organization_id, "test.pattern", 1, canonical,
+         hashlib.sha256(canonical.encode()).hexdigest()),
+    )
+    service.database.execute_query(
+        "INSERT INTO document_pattern_bindings(pattern_id,organization_id,bindings_json) VALUES (?,?,?)",
+        (cursor.lastrowid, organization_id, json.dumps([{
+            "folder_id": str(destination.id), "parent_id": None, "indexes": {},
+            "destination": True, "inherit": True,
+        }])),
+    )
+
+    with pytest.raises(ValueError, match="destino do padrão ativo"):
+        service.delete_folder(destination.id)
+    assert service.folder_service.repository.find_by_id(destination.id, organization_id).status == "ACTIVE"
+
+
+def test_folder_delete_moves_unclassified_documents_to_root_and_audits_impact(tmp_path: Path):
+    service = DocumentService(db_path=str(tmp_path / "folder-documents.db"))
+    organization_id = service.active_organization_id
+    folder = service.folder_service.create(organization_id, "Documentos")
+    source = tmp_path / "sem-classificacao.txt"
+    source.write_text("conteúdo de teste", encoding="utf-8")
+    document = service.import_document(str(source), folder_id=folder.id)
+
+    assert service.delete_folder(folder.id) is True
+    assert service.get_document(document.id).folder_id is None
+    event = service.database.fetch_one(
+        "SELECT details_json FROM audit_log WHERE action='FOLDER_DELETED' AND target_id=? ORDER BY id DESC",
+        (folder.id,),
+    )
+    assert json.loads(event["details_json"])["documents_moved_to_root"] == [document.id]
 
 
 def test_documents_are_isolated_and_same_checksum_is_allowed_between_organizations(tmp_path: Path):

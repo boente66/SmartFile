@@ -1,6 +1,6 @@
 # SmartFile — Documentação Técnica Oficial
 
-Versão de referência: **0.9.0-beta.11** (prévia da Fase 2). Schema **30**. Atualização: **07/12/2026**.
+Versão de referência: **0.9.0-beta.11** — Edição Organizacional, sob testes. Schema **37**. Atualização: **26/12/2026**.
 
 ## Arquitetura
 
@@ -170,7 +170,7 @@ e no manual. Elas ilustram a interface; não substituem testes ou homologação.
 ![Captura e PDF — aquisição, páginas e saída avançada](../assets/screenshots/smartfile-beta7-captura-pdf.png)
 
 
-![Solicitações — Preparação de uma solicitação atendida](../assets/screenshots/smartfile-beta7-solicitacoes-preparacao.png)
+![Solicitações — Preparação de uma solicitação atendida](./images/solicitacoes/evidencias/light-preparacao.png)
 
 
 ![Dispositivos SmartFile — descoberta e instalações autorizadas](../assets/screenshots/smartfile-beta7-dispositivos-lan.png)

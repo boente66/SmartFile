@@ -17,6 +17,8 @@ from app.views.organization_management_view import OrganizationManagementView
 from app.views.profile_dialog import ProfileDialog
 from app.views.settings_center import SettingsCenter
 from app.services.organization_feature_service import OrganizationFeatureService
+from app.services.user_preferences_service import UserPreferencesService
+from app.i18n.translator import language_manager
 from app.views.recovery_codes_dialog import RecoveryCodesDialog
 from app.workers.backup_worker import BackupWorker, RestorePreparationWorker
 from app.services.backup_encryption import MAGIC
@@ -60,8 +62,10 @@ class AccountController:
                            and member.status == 'ACTIVE'), None)
         if context.is_system_admin() or (membership and membership.role in {'OWNER', 'ADMIN'}):
             actions['studio'] = self.app_controller.document_controller.on_manage_document_patterns
+        preferences = UserPreferencesService(self.auth.database, context)
         SettingsCenter(context, features, actions, self.main_view,
-                       theme_manager=getattr(self.app_controller, 'theme_manager', None)).exec()
+                       theme_manager=getattr(self.app_controller, 'theme_manager', None),
+                       preferences=preferences, language=language_manager()).exec()
 
     def inspect_backup(self):
         if self._backup_worker and self._backup_worker.isRunning():

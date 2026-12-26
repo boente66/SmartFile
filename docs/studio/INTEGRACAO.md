@@ -1,5 +1,21 @@
 # Integração do Studio com o GED
 
+## Entregas Beta 11
+
+O fluxo de envio da edição organizacional prepara os snapshots e checksums em
+worker Qt. O coordenador serializa envios por protocolo, pede confirmação técnica
+remota e persiste `DELIVERED`, a transição da solicitação e auditoria em transação
+antes de sinalizar 100%. Essa confirmação técnica ainda não é a confirmação
+formal do destinatário. Erros permanecem sujeitos à fila e à repetição do mesmo
+protocolo.
+
+O visualizador PDF não confirma recebimentos. O serviço só abre comprovante de
+recebimento de saída após o estado formal `ACKNOWLEDGED`/`COMPLETED`, registro
+`VERIFIED`, caminho permitido e correspondência de tamanho/SHA-256. A interface
+exibe a ação no contexto **Enviados** apenas quando o comprovante verificado
+está disponível. Consulte `../RASTREABILIDADE_BETA_11.md` para resultados e
+limites da revisão.
+
 ## Publicação
 
 Use `DocumentPatternService(database, session_context).publish(organization_id, pattern_key, definition)` com uma definição JSON validada. O serviço confirma organização, pasta ativa, privilégio administrativo e conflitos detectáveis; versão anterior não é alterada e cada publicação recebe SHA-256 e data UTC. `history()` retorna todas as versões. `deactivate()` encerra a resolução operacional sem apagar o registro histórico.
@@ -18,7 +34,29 @@ O Studio aplica a linguagem do usuário gravada em `user_preferences` (`pt_BR`, 
 
 O registro documental conserva o código original, o identificador e versão do padrão, índices, metadados, origem dos índices, pasta, ator e timestamp. O vínculo `ON DELETE RESTRICT` mantém a referência histórica. Documentos classificados devem continuar na pasta registrada; alterações futuras de padrões não reescrevem seu snapshot.
 
-A migração do Studio usa o schema 32. Ela preserva as migrações 29 (preferências), 30 (departamentos) e 31 (rascunhos isolados) e acrescenta padrões publicados e classificações. A atualização de um banco v31 mantém seus rascunhos.
+Na exclusão definitiva de item classificado, o aplicativo apaga o arquivo gerenciado e marca o registro documental como conteúdo purgado (`purged_at`), mantendo o snapshot classificatório imutável ligado ao tombstone. O tombstone sai da lixeira e não pode ser restaurado. Para conteúdo não classificado, mantém-se a exclusão física anterior do registro. Arquivos fora do armazenamento gerenciado não são apagados pelo SmartFile. Exclusão de objetos remotos segue o fluxo próprio do provedor e requer validação no H-11.
+
+A migração do Studio introduziu padrões publicados no schema 32 e snapshots de vínculos no schema 34. O schema 36 adiciona, sem reescrever snapshots existentes, a lista de chaves pesquisáveis; o schema 37 adiciona o timestamp de purga. Migrações 29–35 (preferências, departamentos, rascunhos e temas) continuam compondo a cadeia incremental.
+
+## Formulário e pesquisa
+
+O objeto opcional `presentation` permite definir `name`, `field_order` e configurações por campo (`label`, `visible`, `editable`, `fixed_value`, `default_value`, `help_text`, validação, rótulos de enum e `searchable`). Valores fixos e ocultos são validados pelo mesmo motor do código documental. Ele não cria um formulário de inclusão: as modalidades permanecem convencional e por código. A tela de detalhes apresenta apenas campos visíveis da versão associada. Título e código original e campos explicitamente pesquisáveis participam da busca inteligente, sempre limitados à organização corrente. Campos ocultos são excluídos da busca por padrão explícito de segurança.
+
+O objeto opcional `naming` aceita `locale` e `template`. O template aceita referências `{campo}` e operações tipadas `upper`/`lower` para texto, `number` para números, `date.short` para datas e `bool.label` para booleanos. `locale: "system"` usa a localização ativa do SmartFile; uma localização regional explicitada no padrão fixa a saída para aquele padrão. O motor formata valores já tipados e persiste `{locale, template, result}` junto dos metadados do snapshot. O nome documental efetivo é passado à importação e a extensão da origem é preservada. Padrões legados sem `naming` continuam usando seus títulos anteriores.
+
+## Matriz operacional
+
+| Perfil | Consultar/abrir | Importar | Favoritar | Renomear, mover ou editar metadados | Excluir/restaurar | Pastas e Studio |
+|---|---:|---:|---:|---:|---:|---|
+| OWNER/ADMIN organizacional | Sim | Sim | Sim | Conforme `document.update` | Conforme `document.delete` | Administração organizacional |
+| EDITOR | Sim | Sim | Sim | Não | Não | Sem administração de pastas ou Studio |
+| VIEWER | Sim | Não | Não | Não | Não | Sem administração |
+
+Serviços repetem as verificações, revalidam associação/estado da sessão e papel atual. A matriz descreve permissões do aplicativo; não representa proteção contra cópia ou alteração direta no sistema operacional.
+
+## Limites de segurança de armazenamento
+
+O SmartFile mantém arquivos em armazenamento gerenciado e registra integridade por hash, mas a proteção contra um usuário do sistema operacional que tenha acesso ao diretório depende das permissões NTFS/POSIX, da conta de serviço e da política de backup/EDR implantadas. Sincronização remota tem estados e falhas externos; homologação com contas de teste continua necessária. O aplicativo não promete impedir alterações externas ao processo.
 
 ## Execução local
 

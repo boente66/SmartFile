@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt, pyqtSignal
 from PyQt6.QtGui import QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                              QMessageBox, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
@@ -63,10 +63,12 @@ class ThemePreviewCard(QFrame):
 class SettingsCenter(QDialog):
     """Central de acesso aos fluxos existentes, sem persistência paralela."""
 
-    def __init__(self, context, features, actions, parent=None, theme_manager=None):
+    def __init__(self, context, features, actions, parent=None, theme_manager=None,
+                 preferences=None, language=None):
         super().__init__(parent)
         self.context, self.features, self.actions = context, features, actions
         self.theme_manager = theme_manager
+        self.preferences, self.language_manager = preferences, language
         self.setWindowTitle('Configurações — SmartFile')
         self.setObjectName('settingsCenter')
         self.resize(1000, 680)
@@ -96,7 +98,7 @@ class SettingsCenter(QDialog):
             self._page('Organização', 'organization', 'Configurações da organização',
                        f"Organização ativa: {getattr(organization, 'name', '')}", organization_actions)
         self._appearance_page()
-        self._page('Idioma', 'documents', 'Idioma', 'Ainda não há seleção de idioma disponível.', [])
+        self._language_page()
         if allowed('organization.update'):
             names = ', '.join(feature.name for feature in features.features) or 'Nenhum'
             self._page('Recursos', 'folder', 'Recursos do espaço ativo', f'Perfil: {features.profile_name}\nHabilitados: {names}', [('Configurar recursos', 'organization')])
@@ -128,7 +130,7 @@ class SettingsCenter(QDialog):
         self.categories.setCurrentRow(0)
 
     def _appearance_page(self):
-        self.categories.addItem(QListWidgetItem(IconProvider.icon('image'), 'Aparência'))
+        self._add_category('image', 'Aparência')
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         page = QWidget(); layout = QVBoxLayout(page)
         layout.setContentsMargins(24, 18, 24, 20); layout.setSpacing(14)
@@ -139,7 +141,9 @@ class SettingsCenter(QDialog):
         form = QGridLayout(); form.setHorizontalSpacing(16); form.setVerticalSpacing(10)
         form.addWidget(QLabel('Tema'), 0, 0)
         self.theme_combo = QComboBox(); self.theme_combo.setObjectName('appearanceTheme')
+        self.theme_selector = self.theme_combo
         self.theme_combo.addItem('Automático do sistema', 'system')
+        self.theme_combo.addItem('SmartFile', 'smartfile')
         self.theme_combo.addItem('Claro', 'light'); self.theme_combo.addItem('Escuro', 'dark')
         form.addWidget(self.theme_combo, 0, 1)
         form.addWidget(QLabel('Cor de destaque'), 1, 0)
@@ -153,6 +157,7 @@ class SettingsCenter(QDialog):
         self.theme_preview_cards = {}
         for column, (theme, title, description) in enumerate((
             ('system', 'Automático', 'Segue a aparência do sistema'),
+            ('smartfile', 'SmartFile', 'Aparência institucional SmartFile'),
             ('light', 'Claro', 'Superfícies claras e alto contraste'),
             ('dark', 'Escuro', 'Superfícies escuras e foco suave'),
         )):
@@ -174,7 +179,38 @@ class SettingsCenter(QDialog):
             self.accent_combo.currentIndexChanged.connect(self._apply_appearance)
             self.theme_combo.currentIndexChanged.connect(self._refresh_theme_previews)
             self.accent_combo.currentIndexChanged.connect(self._refresh_theme_previews)
+        elif self.preferences:
+            self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self.preferences.theme())))
+            self.theme_combo.currentIndexChanged.connect(self._apply_appearance)
+            self.accent_combo.setEnabled(False)
+        if self.theme_manager or self.preferences:
+            self.theme_combo.currentIndexChanged.connect(self._refresh_theme_previews)
+            self.accent_combo.currentIndexChanged.connect(self._refresh_theme_previews)
         self._refresh_theme_previews()
+
+    def _language_page(self):
+        self._add_category('documents', 'Idioma')
+        page = QWidget(); layout = QVBoxLayout(page)
+        layout.setContentsMargins(24, 18, 24, 20); layout.setSpacing(12)
+        heading = QLabel('Idioma'); heading.setObjectName('registrationSectionTitle')
+        layout.addWidget(heading)
+        layout.addWidget(QLabel('Idioma da interface'))
+        self.language_selector = QComboBox(); self.language_selector.setObjectName('languageSelector')
+        for label, code in (('Português (Brasil)', 'pt_BR'), ('English', 'en'), ('Español', 'es')):
+            self.language_selector.addItem(label, code)
+        layout.addWidget(self.language_selector)
+        layout.addStretch(); self.pages.addWidget(page)
+        if self.preferences:
+            self.language_selector.setCurrentIndex(max(0, self.language_selector.findData(self.preferences.language())))
+            self.language_selector.currentIndexChanged.connect(self._apply_language)
+
+    def _apply_language(self, *_):
+        if not self.preferences:
+            return
+        language = self.language_selector.currentData()
+        self.preferences.set_language(language)
+        if self.language_manager:
+            self.language_manager.set_language(language)
 
     def _select_theme_preview(self, theme):
         index = self.theme_combo.findData(theme)
@@ -190,17 +226,23 @@ class SettingsCenter(QDialog):
             card.apply_tokens(tokens, theme == selected)
 
     def _apply_appearance(self, *_):
-        if not self.theme_manager:
+        if not self.theme_manager and not self.preferences:
             return
         try:
-            self.theme_manager.set_preferences(self.theme_combo.currentData(), self.accent_combo.currentData())
+            if self.theme_manager:
+                self.theme_manager.set_preferences(self.theme_combo.currentData(), self.accent_combo.currentData())
+            else:
+                from app.themes.catalog import apply_theme
+                self.preferences.set_theme(self.theme_combo.currentData())
+                from PyQt6.QtWidgets import QApplication
+                apply_theme(QApplication.instance(), self.theme_combo.currentData())
             self.appearance_status.setText('Aparência aplicada e salva.')
         except Exception as exc:
             self.appearance_status.setText(str(exc))
             QMessageBox.warning(self, 'Aparência', str(exc))
 
     def _account_page(self):
-        self.categories.addItem(QListWidgetItem(IconProvider.icon('user'), 'Minha conta'))
+        self._add_category('user', 'Minha conta')
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame)
         page = QWidget(); layout = QVBoxLayout(page)
         layout.setContentsMargins(24, 18, 24, 20); layout.setSpacing(16)
@@ -277,7 +319,7 @@ class SettingsCenter(QDialog):
             self.account_avatar.setText(initials)
 
     def _page(self, title, icon, heading, description, actions):
-        item = QListWidgetItem(IconProvider.icon(icon), title); self.categories.addItem(item)
+        self._add_category(icon, title)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         page = QWidget(); layout = QVBoxLayout(page); layout.setContentsMargins(24, 12, 24, 20); layout.setSpacing(14)
         label = QLabel(heading); label.setObjectName('registrationSectionTitle'); label.setWordWrap(True); layout.addWidget(label)
@@ -288,3 +330,17 @@ class SettingsCenter(QDialog):
                 button = QPushButton(text); button.setObjectName('settingsAction_' + key)
                 button.clicked.connect(self.actions[key]); layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(); scroll.setWidget(page); self.pages.addWidget(scroll)
+
+    def _add_category(self, icon, title):
+        item = QListWidgetItem(IconProvider.icon(icon), QCoreApplication.translate('UI', title))
+        item.setData(Qt.ItemDataRole.UserRole, title)
+        self.categories.addItem(item)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LanguageChange and hasattr(self, 'categories'):
+            for index in range(self.categories.count()):
+                item = self.categories.item(index)
+                source = item.data(Qt.ItemDataRole.UserRole)
+                if source:
+                    item.setText(QCoreApplication.translate('UI', source))

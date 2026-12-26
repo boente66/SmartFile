@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from functools import wraps
 from datetime import datetime, timezone
@@ -240,7 +241,11 @@ class DocumentService:
             stored = (self.storage_service.store(path, checksum) if cancelled is None
                       else self.storage_service.store(path, checksum, cancelled=cancelled))
             with self.database.transaction():
-                document_name = (title or path.name).strip() or path.name
+                document_name = " ".join((title or path.name).split()) or path.name
+                if (len(document_name) > 240 or document_name in {".", ".."}
+                        or "/" in document_name or "\\" in document_name
+                        or any(ord(char) < 32 for char in document_name)):
+                    raise InvalidDocumentError("Informe um título documental válido sem separadores de caminho.")
                 if not Path(document_name).suffix:
                     document_name += extension
                 entity = DocumentEntity(
@@ -275,13 +280,13 @@ class DocumentService:
                     self.database.connect().execute('''INSERT INTO document_classifications
                         (document_id,organization_id,original_code,pattern_id,pattern_version,
                          indices_json,metadata_json,index_origins_json,destination_folder_id,
-                         created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                         created_by,created_at,searchable_fields_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
                         (created.id, organization_id, classification["original_code"],
                          classification["pattern_id"], classification["pattern_version"],
                          classification["indices_json"], classification["metadata_json"],
                          classification["index_origins_json"], folder_id,
                          self.audit.current_actor().user_id if self.audit.current_actor() else None,
-                         now))
+                         now, classification.get("searchable_fields_json", "[]")))
                     self.audit.record("DOCUMENT_CLASSIFIED", organization_id=organization_id,
                         user_id=self.audit.current_actor().user_id if self.audit.current_actor() else None,
                         target_type="document", target_id=created.id,
@@ -395,7 +400,7 @@ class DocumentService:
 
     @document_mutation
     def toggle_favorite(self, document_id: int) -> DocumentModel:
-        self._require("document.update")
+        self._require("document.favorite")
         updated = self.document_repository.toggle_favorite(document_id, self.active_organization_id)
         if updated is None:
             raise InvalidDocumentError("Documento não encontrado.")
@@ -416,7 +421,13 @@ class DocumentService:
 
     @document_mutation
     def restore_document(self, document_id: int) -> DocumentModel:
-        self._require("document.update")
+        self._require("document.delete")
+        purged = self.database.fetch_one(
+            "SELECT purged_at FROM documents WHERE id=? AND organization_id=?",
+            (document_id, self.active_organization_id),
+        )
+        if purged and purged["purged_at"]:
+            raise InvalidDocumentError("O conteúdo foi excluído permanentemente; o snapshot de classificação foi preservado.")
         if not self.document_repository.restore(document_id, self.active_organization_id):
             raise InvalidDocumentError("Documento não encontrado.")
         restored = self.document_repository.find_by_id(document_id, self.active_organization_id)
@@ -490,6 +501,16 @@ class DocumentService:
         entity = self.document_repository.find_by_id(document_id, self.active_organization_id)
         if entity is None or entity.status != "TRASHED":
             return False
+        classification = self.database.fetch_one(
+            "SELECT 1 FROM document_classifications WHERE document_id=? AND organization_id=?",
+            (document_id, self.active_organization_id),
+        )
+        purged_at = self.database.fetch_one(
+            "SELECT purged_at FROM documents WHERE id=? AND organization_id=?",
+            (document_id, self.active_organization_id),
+        )
+        if purged_at and purged_at["purged_at"]:
+            return False
         quarantine: Path | None = None
         original_storage: Path | None = None
         if entity.managed and entity.storage_path:
@@ -507,9 +528,23 @@ class DocumentService:
                 self._record_history(
                     document_id,
                     "PERMANENT_DELETE",
-                    f"Documento excluído permanentemente: {entity.name}",
+                    (f"Conteúdo excluído permanentemente; snapshot imutável preservado: {entity.name}"
+                     if classification else f"Documento excluído permanentemente: {entity.name}"),
                 )
-                deleted = self.document_repository.hard_delete(document_id, self.active_organization_id)
+                if classification:
+                    self.document_repository._discard_sync_jobs(document_id)
+                    cursor = self.database.connect().execute(
+                        """UPDATE documents SET path=?,source_path=NULL,storage_path=NULL,
+                               internal_name=NULL,managed=0,size=0,favorite=0,
+                               cloud_status='LOCAL_ONLY',cloud_provider=NULL,remote_id=NULL,
+                               remote_version=NULL,last_synced_at=NULL,purged_at=?,updated_at=?
+                           WHERE id=? AND organization_id=? AND status='TRASHED' AND purged_at IS NULL""",
+                        (f"purged://{entity.public_uuid}", self._now(), self._now(),
+                         document_id, self.active_organization_id),
+                    )
+                    deleted = cursor.rowcount > 0
+                else:
+                    deleted = self.document_repository.hard_delete(document_id, self.active_organization_id)
                 if deleted and entity.managed:
                     self.storage_quota_service.release_used(entity.organization_id, entity.size)
         except Exception:
@@ -637,21 +672,74 @@ class DocumentService:
     @document_mutation
     def delete_folder(self, folder_id: int) -> bool:
         self._require("folder.delete")
-        affected = self.document_repository.find_in_folder_tree(
-            self.active_organization_id, folder_id
+        organization_id = self.active_organization_id
+        folder = self.folder_service.repository.find_by_id(folder_id, organization_id)
+        if folder is None or folder.status != "ACTIVE":
+            return False
+        descendants = self.database.fetch_all(
+            """WITH RECURSIVE tree(id) AS (
+                   SELECT id FROM folders WHERE id=? AND organization_id=? AND status='ACTIVE'
+                   UNION ALL
+                   SELECT f.id FROM folders f JOIN tree t ON f.parent_id=t.id
+                    WHERE f.organization_id=? AND f.status='ACTIVE'
+               ) SELECT id FROM tree""",
+            (folder_id, organization_id, organization_id),
         )
+        folder_ids = [int(row["id"]) for row in descendants]
+        placeholders = ",".join("?" for _ in folder_ids)
+        classified = self.database.fetch_one(
+            f"""SELECT 1 FROM document_classifications
+                WHERE organization_id=? AND destination_folder_id IN ({placeholders}) LIMIT 1""",
+            (organization_id, *folder_ids),
+        )
+        if classified:
+            raise ValueError("A pasta é destino de documentos classificados. Mova os documentos por fluxo administrativo antes de excluir a pasta.")
+        active_patterns = self.database.fetch_all(
+            """SELECT p.id,p.pattern_key,p.version,b.bindings_json
+               FROM document_patterns p JOIN document_pattern_bindings b
+                 ON b.pattern_id=p.id AND b.organization_id=p.organization_id
+               WHERE p.organization_id=? AND p.status='ACTIVE'""",
+            (organization_id,),
+        )
+        for pattern in active_patterns:
+            bindings = json.loads(pattern["bindings_json"])
+            if any(str(item.get("folder_id")) == str(folder_id) and item.get("destination") is True
+                for item in bindings):
+                raise ValueError(
+                    f"A pasta é destino do padrão ativo {pattern['pattern_key']} v{pattern['version']}; "
+                    "desative ou atualize o padrão antes de excluir a pasta."
+                )
+        drafts = self.database.fetch_all(
+            "SELECT id,name,bindings_json FROM studio_drafts WHERE organization_id=?",
+            (organization_id,),
+        )
+        for draft in drafts:
+            draft_bindings = json.loads(draft["bindings_json"])
+            if any(
+                fid in draft_bindings and (
+                    draft_bindings[fid].get("destination") is True
+                    or bool(draft_bindings[fid].get("indexes"))
+                ) for fid in map(str, folder_ids)
+            ):
+                raise ValueError(
+                    f"A pasta está vinculada ao rascunho {draft['name']}; atualize o rascunho antes de excluir a pasta."
+                )
+        affected = self.document_repository.find_in_folder_tree(organization_id, folder_id)
         changed = self.folder_service.delete(self.active_organization_id, folder_id)
         if changed:
-            self.document_repository.clear_deleted_folders(self.active_organization_id)
+            self.document_repository.clear_deleted_folders(organization_id)
             for document in affected:
                 try:
-                    self.cloud_sync_service.enqueue_move(
-                        document.id, self.active_organization_id
-                    )
+                    self.cloud_sync_service.enqueue_move(document.id, organization_id)
                 except Exception:
-                    logger.exception(
-                        "Pasta removida localmente, mas movimento remoto não foi enfileirado"
-                    )
+                    logger.exception("Pasta removida localmente, mas movimento remoto não foi enfileirado")
+            self.audit.record(
+                "FOLDER_DELETED", organization_id=organization_id,
+                target_type="folder", target_id=folder_id,
+                description=f"Pasta lógica excluída: {folder.name}",
+                details={"folder_name": folder.name, "folder_ids": folder_ids,
+                         "documents_moved_to_root": [document.id for document in affected]},
+            )
         return changed
 
     def _record_history(self, document_id: Optional[int], action: str, description: str, **evidence) -> None:

@@ -98,6 +98,21 @@ def test_duplicate_does_not_create_second_copy(tmp_path: Path):
     assert len(service.list_documents()) == 1
 
 
+def test_document_in_trash_does_not_block_reimport_of_same_content(tmp_path: Path):
+    source = tmp_path / "arquivo.pdf"
+    source.write_bytes(b"conteudo reimportavel")
+    service = DocumentService(db_path=str(tmp_path / "smartfile.db"))
+
+    original = service.import_document(str(source))
+    service.delete_document(original.id)
+    replacement = service.import_document(str(source))
+
+    assert replacement.id != original.id
+    assert replacement.status == "ACTIVE"
+    assert [document.id for document in service.list_documents()] == [replacement.id]
+    assert service.document_repository.find_by_id(original.id).status == "TRASHED"
+
+
 def test_soft_delete_keeps_physical_file(tmp_path: Path):
     source = tmp_path / "documento.pdf"
     source.write_bytes(b"lixeira")

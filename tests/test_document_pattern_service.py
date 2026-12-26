@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -116,16 +117,24 @@ def test_inactive_pattern_is_not_resolved_and_history_keeps_definition(studio):
 
 def test_document_persistence_and_backup_keep_classification_snapshot(studio, tmp_path):
     service, db, org, folder = studio
-    published = service.publish(org,"hr.dismissal",spec(folder))
+    definition = spec(folder)
+    definition["naming"] = {"locale": "pt-BR", "template":
+                            "{description:upper} {admission:date.short} {termination:date.short}"}
+    published = service.publish(org,"hr.dismissal",definition)
     service.documents = DocumentService(database=db)
     source = tmp_path / "employee.txt"
     source.write_text("document body",encoding="utf-8")
     document = service.add_document(org,"65_RH_4_1024_RESCISAO_01012024_01122026",str(source),sync_cloud=False)
+    assert document.name == "RESCISAO 01-01-2024 01-12-2026.txt"
     row = db.fetch_one("SELECT * FROM document_classifications WHERE document_id=?",(document.id,))
     assert row["original_code"] == "65_RH_4_1024_RESCISAO_01012024_01122026"
     assert row["pattern_id"] == published["id"] and row["pattern_version"] == 1
     assert json.loads(row["indices_json"])["employee"] == 1024
     assert json.loads(row["index_origins_json"])["employee"] == "DOCUMENT_CODE"
+    naming = json.loads(row["metadata_json"])["_naming"]
+    assert naming["locale"] == "pt-BR"
+    assert naming["result"] == "RESCISAO 01-01-2024 01-12-2026"
+    assert naming["masks"]["admission"] == {"input": "ddMMyyyy", "output": "date.short"}
     target = db.backup_to(tmp_path / "backup.sqlite")
     restored = Database(str(target))
     restored_row = restored.fetch_one("SELECT original_code,pattern_version FROM document_classifications WHERE document_id=?",(document.id,))
@@ -173,3 +182,40 @@ def test_publication_requires_an_organization_administrator(studio):
         restricted.publish(org,"hr.private",spec(folder))
     with pytest.raises(PermissionError,match="administradores"):
         restricted.save_draft(org,"hr.private",spec(folder))
+
+
+def test_original_contract_publishes_and_routes_with_frozen_folder_bindings(studio):
+    service, db, org, _ = studio
+    examples = Path(__file__).resolve().parents[1] / "docs/studio/examples"
+    definition = json.loads((examples / "rh.json").read_text(encoding="utf-8"))
+
+    def folder(name, parent=None):
+        return db.connect().execute(
+            "INSERT INTO folders(organization_id,parent_id,name,created_at,updated_at,status) VALUES(?,?,?,?,?,'ACTIVE')",
+            (org, parent, name, "now", "now"),
+        ).lastrowid
+
+    unit = folder("Unidade 65")
+    department = folder("RH", unit)
+    destination = folder("Rescisões", department)
+    bindings = {
+        str(unit): {"indexes": {"unidade": 65}, "destination": False, "inherit": True},
+        str(department): {"indexes": {"setor": "RH"}, "destination": False, "inherit": True},
+        str(destination): {"indexes": {"tipo_documental": 4}, "destination": True, "inherit": True},
+    }
+
+    published = service.publish(org, "rh.original", definition, bindings=bindings)
+    result = service.interpret(org, "65_RH_4_1024_RESCISAO_01012024_01122026")
+
+    assert result["pattern_id"] == published["id"]
+    assert result["folder_id"] == destination
+    assert result["metadata"] == {
+        "matricula": "1024", "descricao": "RESCISAO",
+        "data_admissao": "2024-01-01", "data_demissao": "2026-12-01",
+    }
+    assert result["index_origins"] == {
+        "unidade": str(unit), "setor": str(department), "tipo_documental": str(destination),
+    }
+    stored = db.fetch_one(
+        "SELECT bindings_json FROM document_pattern_bindings WHERE pattern_id=?", (published["id"],))
+    assert json.loads(stored["bindings_json"])

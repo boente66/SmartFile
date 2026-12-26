@@ -33,6 +33,7 @@ from app.entities.user_entity import UserEntity
 from app.errors.delivery_exceptions import (
     DeliveryIntegrityError,
     DeliveryNetworkError,
+    DeliveryNotFoundError,
     DeliveryValidationError,
 )
 from app.models.registration_request import RegistrationRequest
@@ -78,6 +79,13 @@ def _installation(root: Path):
 def _as_worker(context, worker, membership):
     context.current_user = UserModel.from_entity(worker)
     context.memberships.append(membership)
+    now = datetime.now(timezone.utc)
+    session_id = context.database.connect().execute(
+        "INSERT INTO sessions(user_id,token_hash,created_at,expires_at,last_activity_at,device_name) VALUES (?,?,?,?,?,?)",
+        (worker.id, f"test-session-{worker.id}-{now.timestamp()}", now.isoformat(),
+         (now + timedelta(days=1)).isoformat(), now.isoformat(), "pytest"),
+    ).lastrowid
+    context.session_id = session_id
     context.set_active_organization(context.active_organization)
 
 
@@ -155,7 +163,7 @@ def test_existing_request_cannot_be_replayed_from_another_installation():
 def test_current_schema_and_instance_uuid_survives_ip_change(tmp_path: Path, monkeypatch):
     database, context, _documents, _worker, _membership = _installation(tmp_path)
     version = database.connect().execute("PRAGMA user_version").fetchone()[0]
-    assert version == CURRENT_SCHEMA_VERSION == 33
+    assert version == CURRENT_SCHEMA_VERSION == 37
     service = DocumentDeliveryService(database, context)
     monkeypatch.setattr(service.instances, "current_ip", lambda: "192.168.1.10")
     first = service.instances.local(context.active_organization.id)
@@ -571,10 +579,21 @@ def test_two_instances_request_delivery_view_and_acknowledge(tmp_path: Path):
         peer_a = service_b.instances.repository.find_by_instance_id(local_a.instance_id)
         delivery_b = service_b.create(context_b.active_organization.id, basket.basket, peer_a.instance_id, "Conforme solicitado")
         service_b.queue(delivery_b.id)
-        coordinator_b.send_once(delivery_b.id)
+        progress_events = []
+        coordinator_b.send_once(
+            delivery_b.id,
+            lambda percent, message: progress_events.append(
+                (percent, message, service_b.deliveries.find_by_id(delivery_b.id).status)
+            ),
+        )
+        assert progress_events[-1][0] == 100
+        assert progress_events[-1][2] == "DELIVERED"
+        assert all(percent < 100 for percent, _message, _status in progress_events[:-1])
 
         incoming_a = service_a.deliveries.find_by_protocol(delivery_b.protocol_number)
         assert incoming_a and incoming_a.status == "DELIVERED"
+        with pytest.raises(DeliveryNotFoundError):
+            service_b.open_receipt(delivery_b.id)
         service_a.mark_viewed(incoming_a.protocol_number, context_a.current_user.id)
         coordinator_b.refresh_remote(delivery_b.id)
         assert service_b.deliveries.find_by_id(delivery_b.id).status == "VIEWED"
@@ -584,6 +603,7 @@ def test_two_instances_request_delivery_view_and_acknowledge(tmp_path: Path):
         coordinator_a.send_receipt_once(receipt.id)
         assert service_b.deliveries.find_by_id(delivery_b.id).status == "ACKNOWLEDGED"
         assert service_b.receipts.find_by_delivery(delivery_b.id).status == "VERIFIED"
+        assert Path(service_b.open_receipt(delivery_b.id).pdf_path).is_file()
         assert service_b.requests.find_by_id(request_b.id, request_b.organization_id).status == "COMPLETED"
         assert service_a.requests.find_by_id(request_a.id, request_a.organization_id).status == "COMPLETED"
     finally:

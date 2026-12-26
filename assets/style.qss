@@ -174,24 +174,6 @@ QLabel#convertHistoryText {
     color: #263448;
 }
 
-QScrollArea#convertScrollArea QScrollBar:vertical {
-    background: #e5eaf1;
-    width: 11px;
-    margin: 2px;
-    border-radius: 5px;
-}
-
-QScrollArea#convertScrollArea QScrollBar::handle:vertical {
-    background: #8c9bad;
-    min-height: 32px;
-    border-radius: 4px;
-}
-
-QScrollArea#convertScrollArea QScrollBar::add-line:vertical,
-QScrollArea#convertScrollArea QScrollBar::sub-line:vertical {
-    height: 0px;
-}
-
 QScrollArea#documentsScrollArea,
 QWidget#documentsScrollContent {
     background: #10171e;
@@ -307,19 +289,6 @@ QWidget#documentsView QPushButton#documentToolbarButton:hover {
     background: #22313c;
     border-color: #2ca66a;
 }
-
-/* SmartFile Studio: workbench inspired by code editors, following the app dark palette. */
-QDialog#documentStudio { background: #111820; color: #e5edf5; }
-QFrame#studioExplorer { background: #151d26; border-right: 1px solid #2b3946; }
-QLabel#studioExplorerHeading { color: #91a4b6; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
-QFrame#studioEditorPane { background: #10171e; border: 1px solid #2b3946; }
-QLabel#studioEditorFileTab { background: #17212a; color: #dbe4ee; border-bottom: 1px solid #2b3946; padding: 9px 12px; }
-QTextEdit#studioJsonEditor { background: #0d141b; color: #d8e2ed; border: none; selection-background-color: #264b70; font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 13px; padding: 10px; }
-QLabel#studioEditorStatus { background: #135c37; color: #ffffff; padding: 4px 10px; font-size: 10px; }
-QTreeWidget#studioTree { background: #151d26; color: #dbe4ee; border: none; }
-QTreeWidget#studioTree::item { padding: 4px 2px; }
-QTreeWidget#studioTree::item:selected { background: #173b63; color: #ffffff; }
-QLineEdit#studioPatternKey { border-radius: 0; }
 
 /* GED intake dialog: clear validation states and a read-only interpretation. */
 QDialog#documentCodeDialog { background: #f7f9fb; color: #172033; }
@@ -500,28 +469,6 @@ QWidget#documentsView QFrame#documentDetailsPanel QPushButton#primary {
 QWidget#documentsView QFrame#documentDetailsPanel QPushButton:disabled {
     background: #151e26;
     color: #64748b;
-}
-
-QScrollArea#documentsScrollArea QScrollBar:vertical {
-    background: #e2e8f0;
-    width: 11px;
-    margin: 2px;
-    border-radius: 5px;
-}
-
-QScrollArea#documentsScrollArea QScrollBar::handle:vertical {
-    background: #94a3b8;
-    min-height: 32px;
-    border-radius: 4px;
-}
-
-QScrollArea#documentsScrollArea QScrollBar::handle:vertical:hover {
-    background: #64748b;
-}
-
-QScrollArea#documentsScrollArea QScrollBar::add-line:vertical,
-QScrollArea#documentsScrollArea QScrollBar::sub-line:vertical {
-    height: 0px;
 }
 
 QLabel#title {
@@ -997,11 +944,6 @@ QDialog#deliveryNetworkDialog QGroupBox::title { subcontrol-origin: margin; left
 QDialog#deliveryNetworkDialog QLineEdit:focus,
 QDialog#deliveryNetworkDialog QComboBox:focus,
 QDialog#deliveryNetworkDialog QSpinBox:focus { border: 1px solid #279153; }
-QScrollArea#networkDialogScroll QScrollBar:vertical { background: #eef2f5; width: 10px; margin: 0; border: none; }
-QScrollArea#networkDialogScroll QScrollBar::handle:vertical { background: #b9c4cf; border-radius: 5px; min-height: 30px; }
-QScrollArea#networkDialogScroll QScrollBar::handle:vertical:hover { background: #8fa0b0; }
-QScrollArea#networkDialogScroll QScrollBar::add-line:vertical,
-QScrollArea#networkDialogScroll QScrollBar::sub-line:vertical { height: 0; }
 
 /* Contexto de entregas e aquisição de assinatura visual */
 QFrame#pdfViewerContextBar {

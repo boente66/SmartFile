@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QTextEdit)
 
 from app.views.widgets.dialog_theme import apply_import_theme
+from app.ui.icon_provider import IconProvider
 
 
 class DocumentCodeDialog(QDialog):
@@ -34,8 +36,9 @@ class DocumentCodeDialog(QDialog):
         root.addLayout(title_row)
 
         self.mode = QComboBox(); self.mode.setObjectName("documentAddMode")
-        self.mode.addItem("Automático · usar código documental", "automatic")
-        self.mode.addItem("Manual · informar dados e pasta", "manual")
+        self.mode.addItem("Inclusão convencional", "manual")
+        self.mode.addItem("Por código documental", "automatic")
+        self.mode.setCurrentIndex(self.mode.findData("automatic"))
         root.addWidget(QLabel("Forma de adicionar:")); root.addWidget(self.mode)
 
         identity = QFrame(); identity.setObjectName("documentCodeIdentity")
@@ -58,6 +61,7 @@ class DocumentCodeDialog(QDialog):
         self.matched_pattern.setPlaceholderText("Identificado automaticamente após interpretar")
         identity_layout.addRow("Padrão identificado:", self.matched_pattern)
         root.addWidget(identity)
+
 
         code_title = QLabel("Código documental"); code_title.setObjectName("documentCodeSectionTitle")
         root.addWidget(code_title)
@@ -99,6 +103,7 @@ class DocumentCodeDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         save = self.buttons.button(QDialogButtonBox.StandardButton.Save)
         save.setText("Adicionar ao SmartFile"); save.setObjectName("documentCodeSave"); save.setEnabled(False)
+        IconProvider.apply(save, "import")
         root.addWidget(self.buttons)
         self.interpret_button.clicked.connect(self.interpret)
         self.code.textChanged.connect(self.invalidate)
@@ -145,8 +150,10 @@ class DocumentCodeDialog(QDialog):
         for label in self.findChildren(QLabel):
             if label.text() in {"Pasta de destino:", "Título:", "Descrição:"}:
                 label.setVisible(manual)
-        for widget in (self.matched_pattern, self.code, self.interpret_button, self.result,
-                       self.table, self.destination):
+        self.matched_pattern.setVisible(not manual)
+        self.code.setVisible(not manual)
+        self.interpret_button.setVisible(not manual)
+        for widget in (self.result, self.table, self.destination):
             widget.setVisible(not manual)
         self.findChild(QLabel, "documentCodeSectionTitle").setVisible(not manual)
         self.info_frame.setVisible(not manual)
@@ -169,7 +176,13 @@ class DocumentCodeDialog(QDialog):
                     self.table.setItem(row, column, item)
             self.table.resizeColumnsToContents()
             self.table.setMinimumHeight(min(240, 38 + len(result["fields"]) * 30))
-            self.result.setText("Código válido · informações extraídas automaticamente do código.")
+            generated = result.get("document_name")
+            message = "Código válido · informações extraídas automaticamente do código."
+            if generated:
+                extension = Path(self.file_path).suffix.lower() if self.file_path else ""
+                generated += extension
+                message += f"\nNome documental: {generated}"
+            self.result.setText(message)
             self.result.setProperty("valid", True)
             self.result.style().unpolish(self.result); self.result.style().polish(self.result)
             self.destination.setText(f"▰  Destino identificado\n{result['folder_name']} (ID: {result['folder_id']})")

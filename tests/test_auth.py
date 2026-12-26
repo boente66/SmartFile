@@ -326,6 +326,12 @@ def test_session_context_switches_only_to_linked_organization():
     context.set_active_organization(second)
     assert context.active_organization.id == 2
     assert context.has_permission("document.import") is True
+    assert context.has_permission("document.update") is False
+    assert context.has_permission("document.delete") is False
+    assert context.has_permission("folder.create") is False
+    assert context.has_permission("folder.update") is False
+    assert context.has_permission("folder.delete") is False
+    assert context.has_permission("document.favorite") is True
     with pytest.raises(Exception):
         context.set_active_organization(OrganizationEntity(id=3, name="Terceira"))
 

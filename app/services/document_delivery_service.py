@@ -122,9 +122,10 @@ class DocumentDeliveryService:
 
     def mark_delivered(self, delivery_id: int) -> None:
         delivery = self._delivery(delivery_id); now = self._now()
-        self.deliveries.update(delivery_id, status="DELIVERED", delivered_at=now, next_attempt_at=None, last_error=None)
-        self._request_transition(delivery, "DELIVERED")
-        self._record(delivery, "DELIVERY_DELIVERED", "Todos os itens foram recebidos e verificados.")
+        with self.database.transaction():
+            self.deliveries.update(delivery_id, status="DELIVERED", delivered_at=now, next_attempt_at=None, last_error=None)
+            self._request_transition(delivery, "DELIVERED")
+            self._record(delivery, "DELIVERY_DELIVERED", "Todos os itens foram recebidos e verificados.")
 
     def mark_viewed(self, protocol: str, user_id: int) -> None:
         delivery = self._protocol_delivery(protocol); self._assert_recipient(delivery, user_id)
@@ -168,8 +169,8 @@ class DocumentDeliveryService:
     def open_receipt(self, delivery_id):
         delivery=self.authorized_delivery(delivery_id)
         receipt=self.receipts.find_by_delivery(delivery_id)
-        if receipt is None or not receipt.pdf_path:
-            if delivery.direction=='OUTGOING':return self.submission_receipt(delivery_id)
+        if (delivery.direction != "OUTGOING" or delivery.status not in {"ACKNOWLEDGED", "COMPLETED"}
+                or receipt is None or receipt.status != "VERIFIED" or not receipt.pdf_path):
             raise DeliveryNotFoundError('Comprovante não disponível.')
         path=Path(receipt.pdf_path).resolve(strict=True)
         root=(self.database.paths.data_dir/'delivery_receipts').resolve()

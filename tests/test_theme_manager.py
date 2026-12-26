@@ -28,6 +28,9 @@ def test_theme_preferences_persist_without_overwriting_language(tmp_path):
         (user_id,),
     )
     assert tuple(row) == ("en", "dark", "violet")
+    assert preferences.save(user_id, "smartfile", "green") == {
+        "theme": "smartfile", "accent_color": "green"
+    }
     database.close()
 
 
@@ -54,8 +57,12 @@ def test_theme_manager_switches_global_stylesheet_immediately(tmp_path):
         assert "QWidget#documentsView QPushButton#documentToolbarButton:checked" in light
 
         manager.set_preferences("dark", "green")
-        assert app.styleSheet() != light
+        dark = app.styleSheet()
+        assert dark != light
         assert app.property("smartfileTheme") == "dark"
+        assert "QScrollBar::handle:vertical:hover" in dark
+        assert "QScrollBar::handle:horizontal:pressed" in dark
+        assert ThemeManager.tokens_for("dark", "green")["surface_alt"] in dark
         manager.deleteLater()
     finally:
         app.setStyleSheet(app_stylesheet)
@@ -67,8 +74,11 @@ def test_theme_manager_switches_global_stylesheet_immediately(tmp_path):
 def test_semantic_palette_tokens_drive_shared_controls():
     light = ThemeManager.tokens_for("light", "violet")
     dark = ThemeManager.tokens_for("dark", "violet")
+    smartfile = ThemeManager.tokens_for("smartfile", "green")
     assert light["window"] != dark["window"]
     assert light["accent"] == dark["accent"] == "#7c3aed"
+    assert smartfile["window"] != dark["window"]
+    assert smartfile["accent"] == "#159447"
     rules = ThemeManager._semantic_stylesheet(dark)
     assert "QLineEdit:focus" in rules
     assert "QTableView, QTableWidget" in rules

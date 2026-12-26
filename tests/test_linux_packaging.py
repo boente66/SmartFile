@@ -150,13 +150,13 @@ def test_linux_build_validates_package_format_desktop_and_appstream():
     assert "env -u PYTHONPATH -u PYTHONHOME -u VIRTUAL_ENV" in build
     assert "scripts/audit_linux_abi.sh" in build
     assert '"${SMARTFILE_MAX_GLIBC:-2.35}"' in build
-    assert '"${SMARTFILE_MAX_GLIBCXX:-3.4.29}"' in build
+    assert '"${SMARTFILE_MAX_GLIBCXX:-3.4.30}"' in build
 
 
 def test_linux_abi_audit_has_explicit_ubuntu_2204_baseline():
     audit = (ROOT / "scripts/audit_linux_abi.sh").read_text(encoding="utf-8")
     assert 'MAX_GLIBC="${2:-2.35}"' in audit
-    assert 'MAX_GLIBCXX="${3:-3.4.29}"' in audit
+    assert 'MAX_GLIBCXX="${3:-3.4.30}"' in audit
     assert "readelf --dyn-syms --wide" in audit
     assert "MAX_REQUIRED_GLIBC=" in audit
     assert "MAX_REQUIRED_GLIBCXX=" in audit

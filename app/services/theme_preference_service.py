@@ -2,7 +2,7 @@ from __future__ import annotations
 
 
 class ThemePreferenceService:
-    THEMES = {"system", "light", "dark"}
+    THEMES = {"system", "smartfile", "light", "dark"}
     ACCENTS = {"blue", "green", "violet"}
 
     def __init__(self, database):
