@@ -1,5 +1,21 @@
 # Integração do Studio com o GED
 
+## Entregas Beta 11
+
+O fluxo de envio da edição organizacional prepara os snapshots e checksums em
+worker Qt. O coordenador serializa envios por protocolo, pede confirmação técnica
+remota e persiste `DELIVERED`, a transição da solicitação e auditoria em transação
+antes de sinalizar 100%. Essa confirmação técnica ainda não é a confirmação
+formal do destinatário. Erros permanecem sujeitos à fila e à repetição do mesmo
+protocolo.
+
+O visualizador PDF não confirma recebimentos. O serviço só abre comprovante de
+recebimento de saída após o estado formal `ACKNOWLEDGED`/`COMPLETED`, registro
+`VERIFIED`, caminho permitido e correspondência de tamanho/SHA-256. A interface
+exibe a ação no contexto **Enviados** apenas quando o comprovante verificado
+está disponível. Consulte `../RASTREABILIDADE_BETA_11.md` para resultados e
+limites da revisão.
+
 ## Publicação
 
 Use `DocumentPatternService(database, session_context).publish(organization_id, pattern_key, definition)` com uma definição JSON validada. O serviço confirma organização, pasta ativa, privilégio administrativo e conflitos detectáveis; versão anterior não é alterada e cada publicação recebe SHA-256 e data UTC. `history()` retorna todas as versões. `deactivate()` encerra a resolução operacional sem apagar o registro histórico.

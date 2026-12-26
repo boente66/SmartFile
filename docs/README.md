@@ -9,7 +9,9 @@ as notas de versão para compatibilidade e mudanças de schema.
 - [Guia de TI e administradores da empresa](Manual_TI_Empresa.md) — instalação, atualização, backup e operação empresarial.
 - [Manual para desenvolvedores: tipos documentais e JSON](Manual_Desenvolvedor_Tipos_Documentais.md) — modelagem e publicação ilustradas no Studio.
 - [Manual do usuário em PDF](Manual_Usuario.pdf) · [Manual de tipos documentais em PDF](Manual_Desenvolvedor_Tipos_Documentais.pdf).
-- [Notas da beta.10](RELEASE_NOTES_0.9.0-beta.10.md).
+- [Notas da beta.11](RELEASE_NOTES_0.9.0-beta.11.md).
+- [Licença restrita e distribuição experimental](LICENCA_E_DISTRIBUICAO.md).
+- [Rastreabilidade beta.11](RASTREABILIDADE_BETA_11.md).
 - [Instalação Linux e dependências](BETA_LINUX.md).
 - [Guia de teste Windows](GUIA_TESTE_WINDOWS_BETA.md).
 - [Teste de entrega LAN](DELIVERY_LAN_TEST.md).
@@ -25,7 +27,7 @@ as notas de versão para compatibilidade e mudanças de schema.
 
 O manual descreve os fluxos atuais. Relatórios de fases e notas de versões
 anteriores são registros históricos; suas versões de schema e limitações não
-substituem a referência beta.10. Captura/PDF estão homologados; reconhecimento
+substituem a referência beta.11. Captura/PDF estão homologados; reconhecimento
 universal de tamanho de papel permanece experimental/assistivo.
 
 - [Processo de entrega e atualização de instaladores](RELEASE_PROCESS.md).

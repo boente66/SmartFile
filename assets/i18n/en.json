@@ -157,6 +157,8 @@
     "Adicionar ao SmartFile": "Add to SmartFile",
     "Confirmar recebimento": "Confirm receipt",
     "Ver comprovante": "View receipt",
+    "Visualizar comprovante de recebimento": "View receipt confirmation",
+    "Documentos enviados com sucesso. Aguardando confirmação de recebimento.": "Documents sent successfully. Waiting for receipt confirmation.",
     "Tentar novamente": "Retry",
     "Iniciar atendimento": "Start handling",
     "Marcar atendida": "Mark ready",

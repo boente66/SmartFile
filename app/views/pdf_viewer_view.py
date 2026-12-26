@@ -4,7 +4,7 @@ from PyQt6.QtCore import QSignalBlocker, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPixmap, QShortcut
 from PyQt6.QtWidgets import (
     QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QFrame, QSizePolicy, QSplitter, QTabWidget, QVBoxLayout, QWidget,
+    QFrame, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from app.models.pdf_document_info import PDFDocumentInfo
@@ -39,7 +39,6 @@ class PDFViewerView(QWidget):
     handwritten_sign_requested = pyqtSignal()
     validate_signatures_requested = pyqtSignal()
     document_validation_requested = pyqtSignal()
-    context_confirm_requested = pyqtSignal(int)
     context_item_requested = pyqtSignal(int)
     document_displayed = pyqtSignal(str)
 
@@ -124,14 +123,6 @@ class PDFViewerView(QWidget):
             self.context_item_requested.emit
         )
         layout.addWidget(self.context_items)
-        self.context_confirm = QPushButton("Confirmar recebimento")
-        self.context_confirm.setObjectName("deliveryPrimary")
-        self.context_confirm.clicked.connect(
-            lambda: self.context_confirm_requested.emit(
-                int(self.context_confirm.property("deliveryId") or 0)
-            )
-        )
-        layout.addWidget(self.context_confirm)
         bar.hide()
         return bar
 
@@ -145,13 +136,13 @@ class PDFViewerView(QWidget):
         self.buttons = []
 
         def button(text, callback, icon=None):
-            widget = QPushButton(text)
+            widget = QPushButton("")
             if icon:
                 IconProvider.apply(widget, icon)
             widget.setProperty("actionText", text)
             widget.setAccessibleName(text)
             widget.setToolTip(text)
-            widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            widget.setFixedSize(36, 36)
             widget.clicked.connect(callback)
             layout.addWidget(widget)
             self.buttons.append(widget)
@@ -160,11 +151,11 @@ class PDFViewerView(QWidget):
         self.btn_back = button(
             "Voltar para Documentos", self.back_requested.emit, "pdf_back"
         )
-        self.btn_open = button("Abrir", self._choose_pdf, "viewer_open")
-        layout.addSpacing(10)
+        self.btn_open = button("Abrir documento", self._choose_pdf, "viewer_open")
+        self._toolbar_separator(layout)
         button("Imprimir", self.print_requested.emit, "viewer_print")
         button("Pesquisar", self.search_bar_open, "viewer_search")
-        layout.addSpacing(10)
+        self._toolbar_separator(layout)
         button("Primeira", self.first_requested.emit, "viewer_first_page")
         button("Anterior", self.previous_requested.emit, "viewer_previous_page")
         self.page_edit = QLineEdit("1")
@@ -175,7 +166,7 @@ class PDFViewerView(QWidget):
         layout.addWidget(self.total_label)
         button("Próxima", self.next_requested.emit, "viewer_next_page")
         button("Última", self.last_requested.emit, "viewer_last_page")
-        layout.addSpacing(10)
+        self._toolbar_separator(layout)
         button("Diminuir zoom", lambda: self._step_zoom(-0.25), "viewer_zoom_out")
         self.zoom_combo = QComboBox()
         for percent in (50, 75, 100, 125, 150, 200):
@@ -189,9 +180,11 @@ class PDFViewerView(QWidget):
         button("Aumentar zoom", lambda: self._step_zoom(0.25), "viewer_zoom_in")
         button("Ajustar largura", self.fit_width_requested.emit, "viewer_fit_width")
         button("Ajustar página", self.fit_page_requested.emit, "viewer_fit_page")
+        self._toolbar_separator(layout)
         button("Girar esq.", self.rotate_left_requested.emit, "viewer_rotate_left")
         button("Girar dir.", self.rotate_right_requested.emit, "viewer_rotate_right")
-        self.btn_sign = button("Assinar digitalmente", self.sign_requested.emit, "viewer_sign")
+        self._toolbar_separator(layout)
+        self.btn_sign = button("Assinar digitalmente", self.sign_requested.emit, "certificate")
         self.btn_handwritten_sign = button(
             "Assinatura manuscrita",
             self.handwritten_sign_requested.emit,
@@ -201,29 +194,31 @@ class PDFViewerView(QWidget):
             "Validar assinaturas", self.validate_signatures_requested.emit, "viewer_validate"
         )
         self.btn_document_validation = button(
-            "Validar documento por QR/código", self.document_validation_requested.emit, "viewer_validate")
+            "Validar documento por QR/código", self.document_validation_requested.emit, "viewer_qr_validate")
+        self._toolbar_separator(layout)
         layout.addStretch()
-        self._set_toolbar_compact(True)
         return toolbar
+
+    @staticmethod
+    def _toolbar_separator(layout) -> None:
+        separator = QFrame()
+        separator.setFrameShape(QFrame.Shape.VLine)
+        separator.setObjectName("pdfToolbarSeparator")
+        separator.setFixedHeight(24)
+        layout.addSpacing(3)
+        layout.addWidget(separator)
+        layout.addSpacing(3)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._set_toolbar_compact(event.size().width() < 1500)
 
     def _set_toolbar_compact(self, compact: bool) -> None:
-        if compact == self._compact_toolbar:
-            return
         self._compact_toolbar = compact
         self.toolbar_layout.setSpacing(3 if compact else 6)
         for widget in self.buttons:
-            action_text = str(widget.property("actionText"))
-            if compact:
-                widget.setText("")
-                widget.setFixedSize(38, 38)
-            else:
-                widget.setText(action_text)
-                widget.setMinimumSize(0, 0)
-                widget.setMaximumSize(16777215, 38)
+            widget.setText("")
+            widget.setFixedSize(36, 36)
         self.page_edit.setFixedWidth(46 if compact else 52)
         self.zoom_combo.setFixedWidth(74 if compact else 82)
 
@@ -290,11 +285,6 @@ class PDFViewerView(QWidget):
             if context.items:
                 self.context_items.setCurrentIndex(context.current_item)
         self.context_items.setVisible(len(context.items) > 1)
-        self.context_confirm.setProperty("deliveryId", context.delivery_id or 0)
-        self.context_confirm.setVisible(
-            context.kind == "DELIVERY_RECEIVED" and context.can_acknowledge
-            and not context.acknowledged
-        )
 
     def set_rendered_page(self, page_number: int, page_count: int, pixmap: QPixmap, zoom: float) -> None:
         self._current_zoom = zoom

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0-beta.11 — 2026-12-26 — edição organizacional, experimental
+
+- Preparação e validação de entrega em worker Qt; progresso de bytes reais e
+  conclusão de 100% somente após confirmação remota e persistência/auditoria.
+- Serialização de transferências por protocolo e repetição da mesma entrega.
+- Comprovante de recebimento disponível ao remetente somente após confirmação
+  formal, estado verificado e integridade local; confirmação removida do PDF.
+- Toolbar do visualizador PDF em ícones vetoriais com nomes acessíveis e
+  separação visual por grupo.
+- Licença de uso restrito para avaliação não comercial; autorização comercial
+  depende do titular dos direitos patrimoniais.
+- Builds beta.11, suíte integral, revisão de segurança e homologação física
+  permanecem pendentes; não há instaladores beta.11 declarados disponíveis.
+- Schema 37 mantido.
+
 ## 0.9.0-beta.10 — 2026-10-13
 
 - Auditoria empresarial por usuário, organização e instalação, com histórico

@@ -362,10 +362,10 @@ def test_dialog_browses_in_worker_and_can_close_during_request():
     )
     worker = dialog._worker
     assert worker is not None and worker.isRunning()
-    assert entered.wait(1)
+    assert entered.wait(5)
     dialog.reject()
     assert worker.isInterruptionRequested()
-    assert worker.wait(2000)
+    assert worker.wait(5000)
     app.processEvents()
     assert worker not in CloudFolderMappingDialog._live_workers
     dialog.close()

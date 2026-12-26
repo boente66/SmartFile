@@ -1,6 +1,6 @@
 # SmartFile — Documentação Técnica Oficial
 
-Versão de referência: **0.9.0-beta.11** (prévia da Fase 2). Schema **30**. Atualização: **07/12/2026**.
+Versão de referência: **0.9.0-beta.11** — Edição Organizacional, sob testes. Schema **37**. Atualização: **26/12/2026**.
 
 ## Arquitetura
 

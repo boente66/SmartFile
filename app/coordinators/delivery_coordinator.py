@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,6 +24,7 @@ class DeliveryCoordinator(QObject):
         self.service.notification_callback = self.notification.emit; self.queue_worker=None
         self._last_cycle_message: str | None = None
         self._reported_unavailable: set[tuple[str, str]] = set()
+        self._delivery_send_lock = threading.Lock()
         self.timer=QTimer(self); self.timer.setInterval(30_000); self.timer.timeout.connect(self.process_pending)
 
     def start(self, organization_id: int, host: str="0.0.0.0", port: int|None=None, *, background: bool=True) -> int:
@@ -49,19 +51,29 @@ class DeliveryCoordinator(QObject):
         if self.server: self.server.stop(); self.server=None
 
     def send_once(self, delivery_id: int, progress=None, cancelled=None):
-        delivery=self.service.deliveries.find_by_id(delivery_id)
-        if delivery is None: raise ValueError("Entrega não encontrada.")
-        self.service.mark_sending(delivery_id)
-        items=[]
-        for item in self.service.items.list_by_delivery(delivery_id):
-            document=self.service.document_service.get_document(item.document_id)
-            if document is None: raise ValueError("Documento da entrega não encontrado.")
-            items.append((item,Path(document.path)))
-        try:
-            result=self.client.send(delivery,self.service.metadata(delivery_id),items,progress,cancelled)
-            self.service.mark_delivered(delivery_id); return result
-        except Exception as exc:
-            self.service.queue(delivery_id,str(exc)); raise
+        with self._delivery_send_lock:
+            delivery=self.service.deliveries.find_by_id(delivery_id)
+            if delivery is None: raise ValueError("Entrega não encontrada.")
+            if delivery.status in {"DELIVERED", "VIEWED", "ACKNOWLEDGED"}:
+                return {"status": delivery.status, "protocol_number": delivery.protocol_number}
+            if delivery.status not in {"CREATED", "QUEUED", "FAILED"}:
+                raise ValueError("A entrega não está disponível para transferência.")
+            try:
+                self.service.mark_sending(delivery_id)
+                items=[]
+                for item in self.service.items.list_by_delivery(delivery_id):
+                    document=self.service.document_service.get_document(item.document_id)
+                    if document is None: raise ValueError("Documento da entrega não encontrado.")
+                    items.append((item,Path(document.path)))
+                result=self.client.send(delivery,self.service.metadata(delivery_id),items,progress,cancelled)
+                if progress:
+                    progress(99, "Verificando integridade e registrando o protocolo")
+                self.service.mark_delivered(delivery_id)
+                if progress:
+                    progress(100, "Documentos enviados com sucesso")
+                return result
+            except Exception as exc:
+                self.service.queue(delivery_id,str(exc)); raise
 
     def process_pending(self):
         if self.queue_worker is not None:

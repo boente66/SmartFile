@@ -1,12 +1,17 @@
 # SmartFile — Manual do Usuário
 
-**Versão do manual:** 2.3 — solicitações, entregas, visualização PDF e assinaturas
+**Versão do manual:** 2.4 — Beta 11 organizacional, solicitações, entregas, visualização PDF e assinaturas
 
-**Atualizado em:** 25/12/2026
+**Atualizado em:** 26/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
 **Plataformas:** Linux e Windows
+
+> **SmartFile 0.9.0-beta.11 — Edição Organizacional — versão sob testes.**
+> Uso exclusivo para avaliação técnica, testes progressivos e homologação.
+> Comercialização e utilização em ambientes críticos de produção não estão
+> autorizadas. Consulte [licença e distribuição](LICENCA_E_DISTRIBUICAO.md).
 
 > Este manual acompanha os fluxos presentes na branch de desenvolvimento. Os
 > recursos disponíveis podem variar conforme a versão instalada.
@@ -1326,14 +1331,16 @@ Nesta versão não estão incluídos:
 Para encerrar a sessão, utilize **Conta → Sair**. O logout revoga a sessão atual e
 retorna à tela de login. Depois disso, a aplicação pode ser fechada normalmente.
 
-## 17. Instalação da versão beta no Linux
+## 17. Instalação e disponibilidade da Beta 11
 
-Em sistemas amd64 com base Ubuntu 22.04 ou 24.04, incluindo versões compatíveis
-do Linux Mint e Zorin OS, instale o pacote
-baixado na página permanente da
-[Release 0.9.0 Beta 10](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10).
-O usuário também pode abrir o `.deb` pelo gerenciador de arquivos e selecionar
-**Instalar**. Pelo terminal:
+Os instaladores da Beta 11 ainda dependem de builds e validação por plataforma.
+Não use os artefatos beta.10 como se fossem beta.11. Os links diretos e checksums
+serão adicionados à página de [Releases](https://github.com/boente66/SmartFile/releases)
+somente após a publicação de cada artefato executável.
+
+Quando um pacote Linux compatível estiver disponível, confira a versão,
+arquitetura, checksum SHA-256 e limitações descritas na Release antes de instalar.
+O procedimento beta.10 abaixo é apenas histórico e não identifica a Beta 11:
 
 ```bash
 cd ~/Downloads

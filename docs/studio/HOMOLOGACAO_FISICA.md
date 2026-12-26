@@ -1,5 +1,10 @@
 # Roteiro de homologação física do SmartFile
 
+**Beta 11 organizacional:** a versão é experimental; todos os itens específicos
+de entrega e visualizador abaixo permanecem pendentes até serem executados pelo
+responsável em instalação identificada. Consulte a matriz de
+[rastreabilidade beta.11](../RASTREABILIDADE_BETA_11.md).
+
 Este roteiro começa somente depois dos testes automatizados. Registre os resultados diretamente em cada item. Não marque como aprovado sem executar o procedimento no equipamento ou ambiente indicado.
 
 **Estados:** aprovado, reprovado, bloqueado ou pendente de homologação física. Todos os itens abaixo começam pendentes.
@@ -154,3 +159,33 @@ Este roteiro começa somente depois dos testes automatizados. Registre os result
 - **Sistema operacional:** ______________________________________________
 - **Responsável e revisor:** ______________________________________________
 - **Resumo, pendências e links das evidências:** ______________________________________________
+
+## H-14 — Entregas LAN e confirmação de recebimento na Beta 11
+
+- **Objetivo:** validar em duas máquinas físicas a preparação, transferência,
+  integridade, fila, repetição e confirmação formal.
+- **Pré-requisitos:** instaladores beta.11 publicados e identificados; dois
+  usuários fictícios da mesma organização; arquivos sem dados empresariais reais.
+- **Procedimento:** criar solicitação; atender; preparar; selecionar documentos;
+  enviar; observar progresso e aba Enviados; desligar/reconectar o destinatário;
+  repetir a tentativa; abrir e conferir documentos; confirmar recebimento; abrir
+  o comprovante no responsável. Verificar que falha e estado parcial não viram
+  sucesso, que a repetição conserva protocolo e que somente o solicitante pode
+  confirmar.
+- **Resultado esperado:** estados e ações correspondem à transferência técnica
+  e ao recebimento formal; os hashes conferem e eventos ficam auditados.
+- **Sistema/build/resultado observado:** ____________________________________
+- **Evidência necessária:** capturas, protocolo fictício, hashes e log sem dados
+  pessoais ou documentos confidenciais.
+- **Situação:** pendente de homologação física.
+
+## H-15 — Visualizador PDF refinado da Beta 11
+
+- **Objetivo:** conferir ícones, miniaturas, metadados, assinaturas e validação
+  nos temas Claro, Escuro e SmartFile.
+- **Procedimento:** abrir PDFs fictícios com e sem assinatura; testar teclado,
+  zoom, navegação, rotação, busca, assinatura digital, manuscrita e validação;
+  verificar resultados reais e as abas Informações/Assinaturas.
+- **Resultado observado e sistema/build:** _________________________________
+- **Evidência necessária:** capturas reais por tema, teste e sistema operacional.
+- **Situação:** pendente de homologação física.

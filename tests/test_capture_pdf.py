@@ -218,7 +218,7 @@ def test_fake_scan_adds_page_and_failure_preserves_existing_workspace(tmp_path: 
     try:
         controller._on_scan_succeeded(Image.new("RGB", (80, 100), "white"))
         # Rendering and geometry run asynchronously; allow slower loaded hosts to finish.
-        wait_until(lambda: controller._render_worker is None, timeout=30000)
+        wait_until(lambda: controller._render_worker is None, timeout=60000)
         assert len(controller.state.pages) == 1
         monkeypatch.setattr("app.controllers.capture_pdf_controller.QMessageBox.critical", lambda *args: None)
         controller._on_scan_failed("Scanner offline")

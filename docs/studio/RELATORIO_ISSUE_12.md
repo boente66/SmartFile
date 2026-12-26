@@ -1,5 +1,20 @@
 # Relatório técnico — issue #12
 
+## Atualização — Beta 11 Organizacional (26/12/2026)
+
+A issue foi revisada contra o estado atual da branch. Os refinamentos do Studio,
+classificação, nomeação, permissões e exclusão documentados abaixo permanecem
+presentes. Nesta revisão, foram ajustados o envio em segundo plano, a ordem do
+percentual de conclusão, a concorrência por protocolo e a autorização/visibilidade
+do comprovante de recebimento. O visualizador passou a usar ícones na barra e
+deixou de confirmar recebimento dentro do PDF.
+
+Os testes focados executados nesta revisão estão registrados em
+[`../RASTREABILIDADE_BETA_11.md`](../RASTREABILIDADE_BETA_11.md). A suíte integral,
+a auditoria completa de distribuição, os builds beta.11, a instalação em máquinas
+físicas e a homologação comercial continuam pendentes. Portanto, o estado da
+issue permanece **aguardando validação**, sem aceite comercial.
+
 **Branch:** `feat/smartfile-studio`  
 **Escopo:** investigação e correções automatizáveis dos impedimentos da homologação comercial. Este relatório não concede aprovação comercial: scanners, instalações, armazenamento remoto e política operacional exigem nova homologação pelo responsável.
 

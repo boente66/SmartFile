@@ -132,6 +132,26 @@ def test_delivery_rows_keep_sender_recipient_protocol_and_file_count_separate():
     assert 'SF-2026-007' in text
     assert 'Rafael' in text
     assert 'Entregue' in text
+    view.sent_list.setCurrentRow(0)
+    assert view.retry.isHidden()
+    assert view.sent_receipt.isHidden()
+    view.set_deliveries(
+        [SimpleNamespace(**{**delivery.__dict__, 'status':'FAILED'})], [delivery],
+        receipt_delivery_ids=[7],
+        user_names={3:'Mariana',4:'Rafael'},
+        departments={3:'Contabilidade'}, document_names={7:'3 arquivos'},
+    )
+    view.sent_list.setCurrentRow(0)
+    assert not view.retry.isHidden()
+    assert not view.sent_receipt.isHidden()
+    assert view.sent_receipt.text()=='Visualizar comprovante de recebimento'
+    view.show_transfer_progress(-1, 'Preparando documentos')
+    assert not view.transfer_progress.isHidden() and view.transfer_progress.minimum()==0
+    view.show_transfer_progress(64, 'Enviando contrato.pdf')
+    assert view.transfer_progress.value()==64
+    assert '64%' in view.status.text()
+    view.show_status('Concluído')
+    assert view.transfer_progress.isHidden()
     view.close()
 
 

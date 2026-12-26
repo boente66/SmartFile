@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt, QCoreApplication, QDate, QLocale, QSize, QTime, pyq
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDateTimeEdit, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSplitter,
-    QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
+    QProgressBar, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from app.ui.icon_provider import IconProvider
@@ -247,9 +247,21 @@ class DeliveryWorkspaceView(QWidget):
         self.tabs.addTab(self.basket_panel, "Cesta de documentos")
         self.history_list = QListWidget()
         self.tabs.addTab(self._list_panel(self.history_list), "Histórico")
+        status_row = QHBoxLayout()
+        self.transfer_icon = QLabel()
+        self.transfer_icon.setPixmap(IconProvider.icon("deliveries").pixmap(18, 18))
+        self.transfer_icon.setVisible(False)
         self.status = QLabel(_tr("Pronto"))
         self.status.setObjectName("deliveryStatus")
-        root.addWidget(self.status)
+        status_row.addWidget(self.transfer_icon)
+        status_row.addWidget(self.status, 1)
+        self.transfer_progress = QProgressBar()
+        self.transfer_progress.setObjectName("deliveryTransferProgress")
+        self.transfer_progress.setMaximumWidth(220)
+        self.transfer_progress.setTextVisible(True)
+        self.transfer_progress.hide()
+        status_row.addWidget(self.transfer_progress)
+        root.addLayout(status_row)
         self._select_stage(0)
 
     def _requests_tab(self):
@@ -390,6 +402,7 @@ class DeliveryWorkspaceView(QWidget):
         remove.clicked.connect(self._remove_basket)
         clear = QPushButton(_tr("Limpar cesta"))
         clear.clicked.connect(self.clear_basket_requested.emit)
+        self.basket_edit_buttons = [self.select_documents_button, remove, clear]
         for button in (self.select_documents_button, remove, clear): row.addWidget(button)
         layout.addLayout(row)
         form = QFormLayout()
@@ -412,9 +425,9 @@ class DeliveryWorkspaceView(QWidget):
         row = QHBoxLayout()
         self.retry = QPushButton(_tr("Tentar novamente"))
         self.retry.clicked.connect(lambda: self._emit_id(self.sent_list, self.retry_requested))
-        self.sent_receipt = QPushButton(_tr("Ver comprovante"))
+        self.sent_receipt = QPushButton(_tr("Visualizar comprovante de recebimento"))
         self.sent_receipt.clicked.connect(lambda: self._emit_id(self.sent_list, self.receipt_requested))
-        self.sent_receipt.setEnabled(False)
+        self.sent_receipt.setVisible(False)
         row.addWidget(self.retry)
         row.addWidget(self.sent_receipt)
         row.addStretch()
@@ -700,12 +713,37 @@ class DeliveryWorkspaceView(QWidget):
             self.history_list.addItem(f"{_local_datetime(event.created_at)} · {event.description}")
 
     def show_status(self, message):
+        self.transfer_progress.hide()
+        lowered = str(message).lower()
+        icon = (
+            "viewer_validate" if "confirmado" in lowered or "sucesso" in lowered else
+            "cancel" if "falha" in lowered or "indisponível" in lowered or "erro" in lowered else
+            "history" if "fila" in lowered or "aguardando" in lowered else None
+        )
+        if icon:
+            self.transfer_icon.setPixmap(IconProvider.icon(icon).pixmap(18, 18))
+        self.transfer_icon.setVisible(bool(icon))
         self.status.setText(message)
+
+    def show_transfer_progress(self, value: int, message: str) -> None:
+        self.transfer_icon.show()
+        self.transfer_progress.show()
+        if value < 0:
+            self.transfer_progress.setRange(0, 0)
+            self.status.setText(message)
+            return
+        self.transfer_progress.setRange(0, 100)
+        self.transfer_progress.setValue(max(0, min(100, value)))
+        if value >= 100:
+            self.status.setText(message)
+        else:
+            self.status.setText(f"{message} — {value}% dos bytes transferidos")
 
     def set_permissions(self, context):
         can_request = context.has_permission("document.request.create")
         self._can_update_request = context.has_permission("document.request.update")
         self._can_send = context.has_permission("delivery.create") and context.has_permission("delivery.send")
+        retry_pending = getattr(self, "_retry_pending", False)
         self._can_acknowledge = context.has_permission("delivery.acknowledge")
         self.new_request_button.setEnabled(can_request)
         self.create_request_button.setEnabled(can_request)
@@ -720,9 +758,18 @@ class DeliveryWorkspaceView(QWidget):
         self.start_request_button.setEnabled(self._can_update_request and operational_status == "OPEN")
         self.request_status.setEnabled(self._can_update_request)
         self._sync_request_action()
-        self.select_documents_button.setEnabled(self._can_send)
+        for button in getattr(self, "basket_edit_buttons", ()):
+            button.setEnabled(self._can_send and not retry_pending)
         self.send_button.setEnabled(self._can_send)
         self.configure.setVisible(context.has_permission("delivery.configure"))
+
+    def set_retry_pending(self, pending: bool) -> None:
+        self._retry_pending = bool(pending)
+        allowed = getattr(self, "_can_send", False)
+        for button in getattr(self, "basket_edit_buttons", ()):
+            button.setEnabled(allowed and not pending)
+        self.send_button.setText(_tr("Tentar novamente") if pending else _tr("Enviar e gerar protocolo"))
+        self.send_button.setEnabled(allowed)
 
     def _request_update(self):
         status = self.request_status.currentData()
@@ -755,7 +802,13 @@ class DeliveryWorkspaceView(QWidget):
 
     def _sent_selected(self, item, *_):
         self._mark_delivery_selection(self.sent_list)
-        self.sent_receipt.setEnabled(bool(item))
+        status = str(item.data(Qt.ItemDataRole.UserRole + 1)) if item else ""
+        can_retry = bool(item and status in {"FAILED", "QUEUED"})
+        self.retry.setVisible(can_retry)
+        self.retry.setEnabled(can_retry)
+        has_receipt = bool(item and item.data(Qt.ItemDataRole.UserRole + 2))
+        self.sent_receipt.setVisible(has_receipt)
+        self.sent_receipt.setEnabled(has_receipt)
 
     def _inbox_selected(self, item, *_):
         self._mark_delivery_selection(self.inbox_list)

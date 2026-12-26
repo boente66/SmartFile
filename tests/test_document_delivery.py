@@ -33,6 +33,7 @@ from app.entities.user_entity import UserEntity
 from app.errors.delivery_exceptions import (
     DeliveryIntegrityError,
     DeliveryNetworkError,
+    DeliveryNotFoundError,
     DeliveryValidationError,
 )
 from app.models.registration_request import RegistrationRequest
@@ -578,10 +579,21 @@ def test_two_instances_request_delivery_view_and_acknowledge(tmp_path: Path):
         peer_a = service_b.instances.repository.find_by_instance_id(local_a.instance_id)
         delivery_b = service_b.create(context_b.active_organization.id, basket.basket, peer_a.instance_id, "Conforme solicitado")
         service_b.queue(delivery_b.id)
-        coordinator_b.send_once(delivery_b.id)
+        progress_events = []
+        coordinator_b.send_once(
+            delivery_b.id,
+            lambda percent, message: progress_events.append(
+                (percent, message, service_b.deliveries.find_by_id(delivery_b.id).status)
+            ),
+        )
+        assert progress_events[-1][0] == 100
+        assert progress_events[-1][2] == "DELIVERED"
+        assert all(percent < 100 for percent, _message, _status in progress_events[:-1])
 
         incoming_a = service_a.deliveries.find_by_protocol(delivery_b.protocol_number)
         assert incoming_a and incoming_a.status == "DELIVERED"
+        with pytest.raises(DeliveryNotFoundError):
+            service_b.open_receipt(delivery_b.id)
         service_a.mark_viewed(incoming_a.protocol_number, context_a.current_user.id)
         coordinator_b.refresh_remote(delivery_b.id)
         assert service_b.deliveries.find_by_id(delivery_b.id).status == "VIEWED"
@@ -591,6 +603,7 @@ def test_two_instances_request_delivery_view_and_acknowledge(tmp_path: Path):
         coordinator_a.send_receipt_once(receipt.id)
         assert service_b.deliveries.find_by_id(delivery_b.id).status == "ACKNOWLEDGED"
         assert service_b.receipts.find_by_delivery(delivery_b.id).status == "VERIFIED"
+        assert Path(service_b.open_receipt(delivery_b.id).pdf_path).is_file()
         assert service_b.requests.find_by_id(request_b.id, request_b.organization_id).status == "COMPLETED"
         assert service_a.requests.find_by_id(request_a.id, request_a.organization_id).status == "COMPLETED"
     finally:

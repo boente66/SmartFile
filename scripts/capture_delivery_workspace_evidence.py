@@ -73,7 +73,8 @@ def main():
     scenarios = (
         "entrada", "solicitacao_selecionada", "nova_solicitacao",
         "atendimento", "preparacao", "entregas_recebidas", "entregas_enviadas", "historico",
-        "cesta_de_documentos",
+        "cesta_de_documentos", "envio_preparando", "transferencia_em_andamento",
+        "envio_concluido", "falha_transferencia", "comprovante_disponivel",
     )
     output = Path("docs/images/solicitacoes/evidencias")
     with tempfile.TemporaryDirectory(prefix="smartfile-ui-evidence-") as temporary:
@@ -126,6 +127,26 @@ def main():
                     view.sent_list.setCurrentRow(0)
                 elif scenario == "cesta_de_documentos":
                     view.tabs.setCurrentWidget(view.basket_panel)
+                elif scenario == "envio_preparando":
+                    view.select_tab("sent")
+                    view.show_transfer_progress(-1, "Preparando documentos — validando arquivos e permissões")
+                elif scenario == "transferencia_em_andamento":
+                    view.select_tab("sent")
+                    view.show_transfer_progress(65, "Enviando ATESTADO MEDICO.pdf")
+                elif scenario == "envio_concluido":
+                    view.select_tab("sent")
+                    view.show_status("Documentos enviados com sucesso. Aguardando confirmação de recebimento.")
+                elif scenario == "falha_transferencia":
+                    view.select_tab("sent")
+                    view.show_status("Destinatário indisponível. Entrega mantida na fila para nova tentativa.")
+                elif scenario == "comprovante_disponivel":
+                    view.set_deliveries(
+                        outgoing, incoming, [31], user_names=users,
+                        departments=departments,
+                        document_names={31: "Balancete mensal", 32: "Nota fiscal de serviço"},
+                    )
+                    view.select_tab("sent")
+                    view.sent_list.setCurrentRow(0)
                 else:
                     view.select_tab("history")
                 target = output / f"{theme}-{scenario}.png"

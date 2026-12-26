@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer, QUrl
+from PyQt6.QtCore import QCoreApplication, QTimer, QUrl
 from app.services.request_notification_service import RequestNotificationService
 from app.system.resources import resource_path
 
@@ -40,6 +40,7 @@ class DocumentDeliveryController:
         self.discovery=LanDeviceDiscoveryService()
         self.basket=DeliveryBasketService(document_service,context); self.coordinator=DeliveryCoordinator(self.service,context,self.view,discovery_service=self.discovery)
         self.worker=None; self.request_worker=None; self.discovery_worker=None; self.connection_workers=set(); self.network_dialog=None; self.receipt_worker=None; self._viewer_delivery_id=None
+        self._retry_delivery_id=None
         self.workspace.register_view("deliveries",self.view); self._connect()
         self.coordinator.notification.connect(self._notification)
         self.coordinator.status_changed.connect(self.view.show_status)
@@ -66,7 +67,6 @@ class DocumentDeliveryController:
         self.view.receipt_requested.connect(self.view_receipt)
         if self.pdf_viewer:
             self.pdf_viewer.view.document_displayed.connect(self._viewer_displayed)
-            self.pdf_viewer.view.context_confirm_requested.connect(self.acknowledge)
     def _require_available(self):
         organization=getattr(self.context,"active_organization",None)
         if organization is None: raise PermissionError("Ative uma organização.")
@@ -76,6 +76,8 @@ class DocumentDeliveryController:
         except Exception as exc:self._error(exc);return
         self.workspace.show_view("deliveries"); self.refresh()
     def organization_changed(self,*_):
+        self._retry_delivery_id=None
+        self.view.set_retry_pending(False)
         if self._file_worker is not None:self._file_worker.requestInterruption()
         self.coordinator.stop()
         self.notification_timer.stop();self.view.flow.stop_alert();self.view.set_unread(set())
@@ -157,7 +159,8 @@ class DocumentDeliveryController:
                 elif names:
                     document_names[delivery.id] = f"{len(names)} arquivos"
             self.view.set_basket(self.basket.basket)
-            receipts=self.service.receipts.list_for_organization(org)
+            receipts=[receipt for receipt in self.service.receipts.list_for_organization(org)
+                      if receipt.status=="VERIFIED" and receipt.pdf_path]
             self.view.set_deliveries(
                 outgoing, incoming, [receipt.delivery_id for receipt in receipts],
                 user_names, departments, document_names,
@@ -240,8 +243,22 @@ class DocumentDeliveryController:
         if self.worker is not None:return
         try:
             self.basket.basket.recipient_user_id=values["recipient_user_id"]
-            delivery=self.service.create(self.documents.active_organization_id,self.basket.basket,values["recipient_instance_id"],values["message"]);self.service.queue(delivery.id)
-            self.worker=DeliverySendWorker(self.coordinator,delivery.id,self.view);self.worker.progress.connect(lambda value,message:self.view.show_status(f"{message} {value}%"));self.worker.succeeded.connect(lambda _:self._sent());self.worker.failed.connect(lambda message:self._send_failed(message));self.worker.finished.connect(self._worker_done);self.worker.finished.connect(self.worker.deleteLater);self.worker.start();self.refresh()
+            self.view.select_tab("sent")
+            if self._retry_delivery_id is not None:
+                self.service.retry_delivery(self._retry_delivery_id)
+                self.worker=DeliverySendWorker(self.coordinator,self._retry_delivery_id,self.view)
+            else:
+                from copy import deepcopy
+                preparation=(self.documents.active_organization_id,deepcopy(self.basket.basket),values["recipient_instance_id"],values["message"])
+                self.view.show_transfer_progress(-1,"Preparando documentos — validando arquivos e permissões")
+                self.worker=DeliverySendWorker(self.coordinator,parent=self.view,preparation=preparation)
+            self.worker.progress.connect(self.view.show_transfer_progress)
+            self.worker.prepared.connect(self._delivery_prepared)
+            self.worker.succeeded.connect(lambda _:self._sent())
+            self.worker.failed.connect(lambda message:self._send_failed(message))
+            self.worker.finished.connect(self._worker_done)
+            self.worker.finished.connect(self.worker.deleteLater)
+            self.worker.start()
         except Exception as exc:self._error(exc)
     def retry(self,delivery_id):
         try:
@@ -531,7 +548,11 @@ class DocumentDeliveryController:
         if dialog is self.network_dialog:on_success(payload)
     def _connection_failed(self,dialog,instance_id,message):
         if dialog is self.network_dialog:dialog.show_connection_result(instance_id,False,f"Não foi possível conectar ao dispositivo: {message}")
-    def _sent(self):self.basket.clear();self.view.show_status("Entrega confirmada pelo destinatário.");self.refresh()
+    def _delivery_prepared(self,delivery):
+        self._retry_delivery_id=delivery.id
+        self.view.set_retry_pending(True)
+        self.refresh()
+    def _sent(self):self._retry_delivery_id=None;self.view.set_retry_pending(False);self.basket.clear();self.view.show_status(QCoreApplication.translate("UI", "Documentos enviados com sucesso. Aguardando confirmação de recebimento."));self.refresh()
     def _send_failed(self,message):self.view.show_status(f"Destinatário indisponível; entrega mantida na fila: {message}");self.refresh()
     def _worker_done(self):self.worker=None
     def _request_worker_done(self):self.request_worker=None

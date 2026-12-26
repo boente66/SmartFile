@@ -1,21 +1,55 @@
-MIT License
+SMARTFILE — LICENÇA DE AVALIAÇÃO E USO RESTRITO
 
-Copyright (c) 2026 SmartFile contributors
+Copyright © 2026 SmartFile contributors. Todos os direitos reservados.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Titularidade
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+O SmartFile e seus componentes originais são protegidos pela legislação de
+direitos autorais e de programas de computador. Os direitos pertencem aos
+respectivos titulares, conforme autoria, cessão ou outro título jurídico
+aplicável. Esta licença não transfere titularidade.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Permissão limitada
+
+O titular concede ao destinatário uma permissão pessoal, limitada, revogável,
+não exclusiva, intransferível e não sublicenciável para baixar, instalar e usar
+esta versão somente para avaliação técnica, testes progressivos e homologação
+não comercial. A permissão inclui cópias estritamente necessárias a esses
+testes, desde que este aviso acompanhe cada cópia.
+
+3. Usos que exigem autorização escrita
+
+É proibido, sem autorização prévia, expressa e escrita do titular dos direitos
+patrimoniais aplicáveis: vender, licenciar comercialmente, alugar, oferecer como
+serviço, incorporar em produto ou processo comercial, distribuir para fins
+comerciais, remover avisos de titularidade, sublicenciar, ou criar e explorar
+derivados comerciais do SmartFile. A autorização comercial somente pode ser
+concedida pelo titular dos direitos patrimoniais ou por representante com
+poderes comprovados. A disponibilização pública do código ou do instalador não
+constitui autorização comercial.
+
+4. Restrições e componentes de terceiros
+
+Fora da permissão expressa da seção 2, nenhum direito é concedido por
+implicação, renúncia ou estoppel. Componentes de terceiros permanecem sujeitos
+às licenças e avisos próprios, inclusive os inventariados no projeto. Esta
+licença não amplia nem reduz direitos concedidos por esses titulares.
+
+5. Versão experimental e garantia
+
+Esta edição Beta é fornecida para avaliação e pode conter defeitos. Na extensão
+permitida pela lei aplicável, o software é fornecido “como está”, sem garantias
+expressas ou implícitas. Nada nesta licença limita direitos que não possam ser
+afastados por contrato ou lei.
+
+6. Legislação e referências
+
+Esta licença deve ser interpretada conforme a legislação aplicável, incluindo,
+no Brasil, a Lei nº 9.609/1998 (programas de computador) e a Lei nº 9.610/1998
+(direitos autorais), além dos tratados incorporados aplicáveis, como a
+Convenção de Berna, o Acordo TRIPS e o Tratado da OMPI sobre Direito de Autor.
+As referências identificam marcos legais gerais e não substituem análise da
+lei aplicável a cada jurisdição ou situação.
+
+Para solicitar autorização comercial, contate o titular dos direitos
+patrimoniais identificado nos registros de autoria e titularidade do projeto.

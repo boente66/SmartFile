@@ -155,14 +155,16 @@ def test_toolbar_uses_icons_without_clipping_at_workspace_width():
 
     assert view._compact_toolbar is True
     assert all(button.text() == "" for button in view.buttons)
-    assert all(button.width() == 38 for button in view.buttons)
+    assert all(button.width() == 36 for button in view.buttons)
+    assert all(not button.icon().isNull() for button in view.buttons)
     assert all(button.toolTip() for button in view.buttons)
     assert view.toolbar.sizeHint().width() <= view.width()
 
     view.resize(1700, 700)
     app.processEvents()
     assert view._compact_toolbar is False
-    assert view.btn_sign.text() == "Assinar digitalmente"
+    assert view.btn_sign.text() == ""
+    assert view.btn_sign.accessibleName() == "Assinar digitalmente"
     view.close()
 
 
@@ -212,7 +214,7 @@ def test_delivery_context_is_compact_and_returns_to_received_tab(tmp_path: Path)
     controller.activate()
 
     assert controller.view.context_bar.isVisibleTo(controller.view)
-    assert controller.view.context_confirm.isVisibleTo(controller.view)
+    assert not hasattr(controller.view, "context_confirm")
     assert "SF-20260824" in controller.view.context_detail.text()
     controller.return_to_documents()
     app.processEvents()
