@@ -1358,13 +1358,20 @@ retorna à tela de login. Depois disso, a aplicação pode ser fechada normalmen
 
 ## 17. Instalação e disponibilidade da Beta 11
 
-Os instaladores da Beta 11 ainda dependem de builds e validação por plataforma.
-Não use os artefatos beta.10 como se fossem beta.11. Os links diretos e checksums
-serão adicionados à página de [Releases](https://github.com/boente66/SmartFile/releases)
-somente após a publicação de cada artefato executável.
+Os builds beta.11 foram produzidos pela `main` no commit
+`9eb5678124ff31b4d33305ec040e594ae8bda0ea`. Cada link baixa um ZIP do GitHub
+Actions que contém o instalador e seu checksum SHA-256. Extraia o ZIP antes de
+instalar. O GitHub exige uma conta com acesso ao repositório; estes artefatos
+temporários expiram em **25/01/2027**.
 
-Quando um pacote Linux compatível estiver disponível, confira a versão,
-arquitetura, checksum SHA-256 e limitações descritas na Release antes de instalar.
+- **Windows x64:** [baixar Setup, portátil e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). O CI executou smoke test do bundle e construiu Setup e Portable.
+- **Linux amd64:** [baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). O CI validou instalação e reinstalação em Ubuntu 22.04 e 24.04.
+
+Depois de extrair o ZIP, compare o SHA-256 do instalador com o arquivo `.sha256`
+correspondente antes da instalação. A beta.11 é destinada a avaliação; a
+homologação física e a revisão de segurança permanecem pendentes. Não use os
+artefatos beta.10 como se fossem beta.11.
+
 O procedimento beta.10 abaixo é apenas histórico e não identifica a Beta 11:
 
 ```bash

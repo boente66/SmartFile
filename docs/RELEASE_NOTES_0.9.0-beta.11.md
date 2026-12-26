@@ -32,6 +32,15 @@ o [relatório de rastreabilidade](RASTREABILIDADE_BETA_11.md) e o
 
 ## Distribuição
 
-Os links e checksums só serão incluídos após publicar artefatos reais. Builds
-Windows/macOS e pacotes Linux dedicados requerem seus runners e validações
-específicos. Não reutilize os instaladores da beta.10 como beta.11.
+Os builds de Windows e Linux foram gerados a partir da `main` no commit
+`9eb5678124ff31b4d33305ec040e594ae8bda0ea`. Os links baixam ZIPs temporários do
+GitHub Actions com instaladores e checksums; exigem uma conta com acesso ao
+repositório e expiram em 25/01/2027.
+
+- [Windows x64 — Setup, Portable e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669)
+- [Linux amd64 — `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463)
+- [Workflow Windows](https://github.com/boente66/SmartFile/actions/runs/51991176491) · [Workflow Linux](https://github.com/boente66/SmartFile/actions/runs/51991176444)
+
+macOS não possui pacote nesta versão. A homologação física e a revisão de
+segurança ainda estão pendentes; estes links não declaram aprovação de produção
+ou comercialização. Não reutilize os instaladores da beta.10 como beta.11.

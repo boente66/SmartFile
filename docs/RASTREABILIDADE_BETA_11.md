@@ -1,9 +1,10 @@
 # Rastreabilidade — SmartFile 0.9.0-beta.11 Organizacional
 
-**Estado do registro:** branch `feat/smartfile-studio`; builds Beta 11 e
-validações automatizadas Linux/Windows concluídos. Artefatos temporários de CI
-disponíveis para testes físicos do responsável. **Não é aprovação comercial nem
-homologação física.** Esta etapa continuou o trabalho iniciado a partir de
+**Estado do registro:** beta.11 integrada à `main` no commit
+`9eb5678124ff31b4d33305ec040e594ae8bda0ea`; builds e validações automatizadas
+Linux/Windows concluídos. Os links dos artefatos temporários estão abaixo para
+teste; expiram em 25/01/2027. **Não é aprovação comercial nem homologação física.**
+Esta etapa continuou o trabalho iniciado a partir de
 `2edbcf2` (25/12/2026); commits e CI estão preservados no histórico da branch.
 
 ## Resultados automatizados desta revisão
@@ -13,8 +14,8 @@ homologação física.** Esta etapa continuou o trabalho iniciado a partir de
 | Regressões de PDF e entregas: `tests/test_pdf_viewer.py`, `tests/test_document_delivery.py`, `tests/test_request_notifications.py`, `tests/test_delivery_document_picker.py` e `tests/test_delivery_protocol.py` | 40 passed, 1 warning, 0 failed (71,86 s) | Qt offscreen; PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Suíte completa (`pytest -q --maxfail=1`) | 855 passed, 1 warning, 0 failed (1403,66 s) | Executada na cópia local em `/tmp` do HEAD com as alterações rastreadas aplicadas e o novo ícone incluído. PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Verificações estáticas | `compileall` e `git diff --check` passaram. | `compileall` cobre `app` e `scripts`. |
-| Linux CI (`51986112474`) | 855 passed; build `.deb`, auditoria ABI e instalação/reinstalação passaram em Ubuntu 22.04 e 24.04. | [Workflow e artefato Linux](https://github.com/boente66/SmartFile/actions/runs/51986112474); checksum do ZIP: `755c919b29e8cc8e8c98ad0efdeee71fe65e93bbab0be4f8ba22adaf0ad7c422`. Artefato do Actions é temporário. |
-| Windows CI (`51984667750`) | 855 passed, 1 warning; bundle auditado, smoke test, instalador e pacote portátil construídos. | [Workflow e artefato Windows](https://github.com/boente66/SmartFile/actions/runs/51984667750); SHA-256 do ZIP: `2478f941472d52e55853e5b5c7a503074482173e3bb1327c159adb1e01fdd05c`. Artefato do Actions é temporário. |
+| Linux CI (`51991176444`, `main`) | Build `.deb`, auditoria ABI e instalação/reinstalação passaram em Ubuntu 22.04 e 24.04. | [Workflow Linux](https://github.com/boente66/SmartFile/actions/runs/51991176444) · [Baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). Artefato temporário, expira em 25/01/2027. |
+| Windows CI (`51991176491`, `main`) | 855 testes passaram; bundle auditado, smoke test, instalador Setup e Portable construídos. | [Workflow Windows](https://github.com/boente66/SmartFile/actions/runs/51991176491) · [Baixar Setup, Portable e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). Artefato temporário, expira em 25/01/2027. |
 | Baseline Linux | Auditoria passou com máximo `GLIBC_2.35` e `GLIBCXX_3.4.30`. | O limite C++ acompanha o `libstdc++6` atualizado no runner Jammy; testes de instalação confirmaram o pacote em Ubuntu 22.04 e 24.04. |
 | Testes de empacotamento após ajuste de baseline | 17 passed. | `tests/test_linux_packaging.py`; valida os valores padrão dos dois scripts de build/auditoria. |
 
@@ -69,14 +70,13 @@ homologação física.** Esta etapa continuou o trabalho iniciado a partir de
 |---|---|---|---|---|---|
 | SEG-001 | `LICENSE`; workflows e empacotamento existentes | Consolidação pendente | Revisão pontual de fluxo, dependências, autorização de entrega e repetição | Scanners de dependências, auditoria dos bundles, permissões instaladas e teste de atualização/desinstalação não foram executados | Pendente |
 
-## Pendências que impedem a publicação
+## Pendências antes de uma distribuição permanente
 
 - Revisão de segurança da distribuição e verificação de dependências.
-- Artefatos beta.11 construídos e instalados nos sistemas que serão anunciados.
-- SHA-256, tamanhos, arquiteturas, notas de build e links reais.
+- Instalação e homologação física nos sistemas que serão anunciados.
 - Capturas Qt atualizadas do visualizador e dos estados de envio nos três temas.
-- Homologação física posterior pelo responsável. Ela não pode ser substituída
-  por testes automatizados e não equivale a autorização comercial.
+- Os artefatos de CI acima exigem login no GitHub e expiram; ainda não há assets
+  permanentes de uma release beta.11.
 
 Não publicar uma release nem fazer merge para `main` enquanto houver falha
 impeditiva conhecida ou antes de concluir os critérios técnicos de consolidação.

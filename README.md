@@ -276,24 +276,25 @@ python run.py
 No Linux, o scanner pode exigir `libsane` e ferramentas SANE do sistema. No
 Windows, instale o driver TWAIN x64 fornecido pelo fabricante do scanner.
 
-## Downloads experimentais
+## Downloads experimentais — beta.11
 
-Os links diretos só serão preenchidos quando os artefatos executáveis desta
-versão forem construídos, verificados e publicados. A release beta.10 não é a
-beta.11 e seus instaladores não devem ser apresentados como esta versão.
+Os builds abaixo foram produzidos e validados pelos workflows da `main`, no
+commit `9eb5678124ff31b4d33305ec040e594ae8bda0ea`. Cada link baixa um ZIP do
+GitHub Actions: extraia-o para acessar os instaladores e os arquivos `.sha256`.
+O GitHub exige uma conta com acesso ao repositório para baixar esses artefatos.
+Eles expiram em **25/01/2027** e não são assets de uma release permanente.
 
-| Sistema | Arquitetura e alvo | Download beta.11 | Situação |
-|---|---|---|---|
-| 🪟 Windows | x64; baseline a confirmar no runner Windows | Aguardando build e smoke test | Não publicado |
-| 🍎 macOS | Intel e Apple Silicon a confirmar | Aguardando runner macOS e validação | Não publicado |
-| 🐧 Linux Mint | x64; versão compatível a confirmar | Aguardando pacote dedicado | Não publicado |
-| 🐧 Ubuntu 26.10 | x64; compatibilidade a confirmar | Aguardando pacote dedicado | Não publicado |
-| 🐧 Debian Stable | x64; release estável a confirmar | Aguardando pacote dedicado | Não publicado |
+| Sistema e pacote | Download direto | Validação do build |
+|---|---|---|
+| 🪟 Windows x64 — Setup `.exe`, portátil `.zip` e checksums | [Baixar artefatos Windows beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669) | Bundle, smoke test, instalador e portátil passaram no CI |
+| 🐧 Linux amd64 — pacote `.deb` e checksum | [Baixar artefato Linux beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463) | Build, auditoria ABI e instalação/reinstalação passaram no CI em Ubuntu 22.04 e 24.04 |
+| 🍎 macOS; Linux Mint e outras versões Linux | Indisponível | Sem pacote e validação dedicados |
 
-Quando publicados, cada item deverá apontar para o instalador e checksum SHA-256
-reais na página de [Releases do SmartFile](https://github.com/boente66/SmartFile/releases).
-Não instale arquivos de workflow como se fossem pacotes finais. A licença atual
-é de avaliação e uso restrito; consulte [LICENSE](LICENSE).
+Consulte os [resultados do CI na main](docs/RASTREABILIDADE_BETA_11.md) e o
+[roteiro de teste Windows](docs/GUIA_TESTE_WINDOWS_BETA.md). A distribuição
+beta.11 permanece para avaliação; homologação física e revisão de segurança
+estão pendentes. Não use a release beta.10 como se fosse beta.11. A licença
+atual é de avaliação e uso restrito; consulte [LICENSE](LICENSE).
 
 ## Estrutura do projeto
 
