@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from PyQt6.QtCore import QObject, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QColor, QGuiApplication, QPalette
 
 from app.services.theme_preference_service import ThemePreferenceService
 from app.system.resources import resource_path
@@ -175,6 +175,64 @@ class ThemeManager(QObject):
             QMenu {{ background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']}; }}
             QMenu::item:selected {{ background: {t['selection']}; color: {t['text']}; }}
             QToolTip {{ background: {t['surface_alt']}; color: {t['text']}; border: 1px solid {t['border']}; }}
+            QWidget#deliveryWorkspace {{ background: {t['window']}; color: {t['text']}; }}
+            QWidget#deliveryWorkspace QLabel {{ color: {t['text']}; }}
+            QLabel#deliveryTitle {{ font-size: 20px; font-weight: 750; }}
+            QLabel#deliverySubtitle, QLabel#deliveryStatus {{ color: {t['muted']}; }}
+            QWidget#deliveryWorkspace QPushButton#deliveryShortcut {{ min-height: 30px; }}
+            QWidget#deliveryWorkspace QPushButton#deliveryPrimary {{
+                background: {t['accent']}; color: #ffffff; border-color: {t['accent']};
+                font-weight: 650; min-height: 32px;
+            }}
+            QWidget#deliveryWorkspace QPushButton#deliveryPrimary:hover {{ background: {t['selection']}; }}
+            QFrame#requestDetailsPanel, QFrame#requestCreatePanel {{
+                background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 8px;
+            }}
+            QLabel#requestSectionTitle, QLabel#requestDetailsHeading {{
+                font-size: 15px; font-weight: 700; padding: 3px 2px;
+            }}
+            QWidget#deliveryWorkspace QLineEdit, QWidget#deliveryWorkspace QComboBox,
+            QWidget#deliveryWorkspace QTextEdit, QWidget#deliveryWorkspace QDateTimeEdit {{
+                background: {t['input']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 5px; padding: 5px 7px;
+            }}
+            QWidget#deliveryWorkspace QLineEdit::placeholder {{ color: {t['muted']}; }}
+            QWidget#deliveryWorkspace QCheckBox {{ color: {t['text']}; }}
+            QListWidget#requestInboxList {{ border: 1px solid {t['border']}; border-radius: 7px; padding: 3px; }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList {{
+                background: {t['surface']}; color: {t['text']}; border: 1px solid {t['border']};
+                border-radius: 7px; padding: 3px;
+            }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList::item,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList::item {{
+                background: {t['surface']}; color: {t['text']}; border: 1px solid transparent;
+                padding: 4px; min-height: 54px;
+            }}
+            QWidget#deliveryWorkspace QListWidget#deliverySentList::item:selected,
+            QWidget#deliveryWorkspace QListWidget#deliveryInboxList::item:selected {{
+                background: {t['selection']}; color: {t['selection_text']}; border: 0px;
+            }}
+            QFrame#deliveryListRow {{ background: {t['surface']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 7px; }}
+            QFrame#deliveryListRow:hover {{ background: {t['hover']}; }}
+            QFrame#deliveryListRow[selected="true"] {{ background: {t['selection']};
+                border-color: {t['accent']}; }}
+            QListWidget#requestInboxList::item:selected {{
+                background: {t['selection']}; border: 0px solid transparent; color: {t['text']};
+            }}
+            QFrame#requestInboxRow {{ background: {t['surface']}; border: 1px solid {t['border']}; border-radius: 7px; }}
+            QFrame#requestInboxRow:hover {{ background: {t['hover']}; }}
+            QFrame#requestInboxRow[unread="true"] {{ border-left: 3px solid {t['accent']}; }}
+            QFrame#requestInboxRow[selected="true"] {{
+                background: {t['selection']}; border-color: {t['accent']};
+            }}
+            QLabel#requestAvatar {{ background: {t['selection']}; color: {t['accent']}; border-radius: 19px; font-weight: 700; }}
+            QLabel#requestRowHeading {{ font-weight: 700; }}
+            QLabel#requestRowDocument {{ color: {t['muted']}; }}
+            QLabel#requestRowDate, QLabel#requestRowStatus, QLabel#requestRowArrow {{ color: {t['muted']}; }}
+            QLabel#requestRowStatus[newRequest="true"] {{ color: {t['accent']}; font-weight: 650; }}
+            QSplitter#requestDetailsSplitter::handle {{ background: {t['border']}; width: 5px; }}
         """
 
     @classmethod
@@ -546,6 +604,9 @@ class ThemeManager(QObject):
         stylesheet = self._transform(self.base_stylesheet, mode)
         accent = self.ACCENTS[self.accent]
         tokens = self.tokens_for(mode, self.accent)
+        palette = QPalette(self.application.palette())
+        palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(tokens["muted"]))
+        self.application.setPalette(palette)
         stylesheet += self._semantic_stylesheet(tokens)
         stylesheet += self._documents_stylesheet(mode)
         stylesheet += self._capture_pdf_stylesheet(mode, accent)

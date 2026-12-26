@@ -170,7 +170,7 @@ e no manual. Elas ilustram a interface; não substituem testes ou homologação.
 ![Captura e PDF — aquisição, páginas e saída avançada](../assets/screenshots/smartfile-beta7-captura-pdf.png)
 
 
-![Solicitações — Preparação de uma solicitação atendida](../assets/screenshots/smartfile-beta7-solicitacoes-preparacao.png)
+![Solicitações — Preparação de uma solicitação atendida](./images/solicitacoes/evidencias/light-preparacao.png)
 
 
 ![Dispositivos SmartFile — descoberta e instalações autorizadas](../assets/screenshots/smartfile-beta7-dispositivos-lan.png)

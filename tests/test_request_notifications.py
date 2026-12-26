@@ -68,6 +68,92 @@ def test_operational_status_is_independent():
     assert request_stage('COMPLETED')==4
 
 
+def test_request_inbox_identity_search_and_details_are_localized():
+    from datetime import datetime, timezone
+    app=QApplication.instance() or QApplication([])
+    first=request(1,status='OPEN')
+    first.created_at=datetime(2026,9,12,12,35,tzinfo=timezone.utc).isoformat()
+    first.due_at=datetime(2026,9,15,20,0,tzinfo=timezone.utc).isoformat()
+    first.description='Enviar PDF para cadastro.'
+    first.assigned_to_user_id=4
+    second=request(2,status='OPEN')
+    second.requested_by_user_id=5
+    view=DeliveryWorkspaceView()
+    view.set_requests(
+        [first,second],2,
+        {3:'Rafael',4:'João',5:'Mariana'},
+        {3:'RH',5:'Contabilidade'},
+        {1:'SF-2026-001'},
+    )
+    view.set_permissions(SimpleNamespace(has_permission=lambda _permission: True))
+    view.set_unread({1})
+    assert view.requests_list.count()==2
+    assert view.flow.counts==[2,0,0,0,0]
+    first_row=view.requests_list.item(0)
+    assert first_row.data(256)==1
+    view.requests_list.setCurrentRow(0)
+    assert view.detail_values['requester'].text()=='Rafael'
+    assert view.detail_values['department'].text()=='RH'
+    assert view.detail_values['document'].text()=='Documento'
+    assert view.detail_values['protocol'].text()=='SF-2026-001'
+    assert view.detail_values['created'].text()=='12/09/2026 às 09:35'
+    assert 'OPEN' not in view.detail_values['status'].text()
+    transitions=[]
+    view.request_status_requested.connect(lambda request_id, status: transitions.append((request_id, status)))
+    assert not view.start_request_button.isHidden()
+    view.start_request_button.click()
+    assert transitions==[(1, 'IN_PROGRESS')]
+    assert view.request_status.itemData(1)=='IN_PROGRESS'
+    view.search.setText('contabilidade')
+    assert view.requests_list.count()==1
+    view.search.setText('sf-2026-001')
+    assert view.requests_list.count()==1
+    view.flow.buttons[1].click()
+    assert view.requests_list.count()==0
+    view.close()
+
+
+def test_delivery_rows_keep_sender_recipient_protocol_and_file_count_separate():
+    app=QApplication.instance() or QApplication([])
+    from types import SimpleNamespace
+    delivery=SimpleNamespace(
+        id=7,protocol_number='SF-2026-007',status='DELIVERED',sender_user_id=3,
+        recipient_user_id=4,created_at='2026-09-12T12:35:00+00:00',
+    )
+    view=DeliveryWorkspaceView()
+    view.set_deliveries(
+        [delivery],[delivery],user_names={3:'Mariana',4:'Rafael'},
+        departments={3:'Contabilidade'},document_names={7:'3 arquivos'},
+    )
+    assert view.sent_list.count()==1 and view.inbox_list.count()==1
+    text=view.inbox_list.item(0).text()
+    assert 'Contabilidade · Mariana' in text
+    assert '3 arquivos' in text
+    assert 'SF-2026-007' in text
+    assert 'Rafael' in text
+    assert 'Entregue' in text
+    view.close()
+
+
+def test_request_identity_lookup_is_scoped_to_active_organization():
+    from app.controllers.document_delivery_controller import DocumentDeliveryController
+    controller=DocumentDeliveryController.__new__(DocumentDeliveryController)
+    calls=[]
+    class Database:
+        def fetch_all(self,query,params):
+            calls.append((query,params))
+            return [
+                {'id':3,'display_name':'Rafael','department_name':'RH'},
+                {'id':4,'display_name':'João','department_name':None},
+            ]
+    controller.documents=SimpleNamespace(database=Database())
+    names,departments=controller._presentation_identities(91,{3,4})
+    assert names=={3:'Rafael',4:'João'}
+    assert departments=={3:'RH'}
+    assert calls[0][1]==(91,3,4)
+    assert 'member.organization_id=?' in calls[0][0]
+
+
 def test_overdue_keeps_its_operational_stage():
     app=QApplication.instance() or QApplication([])
     view=DeliveryWorkspaceView()

@@ -114,13 +114,85 @@ class DocumentDeliveryController:
             self._poll_requests()
             org=self.documents.active_organization_id; members=self.requests.list_assignable_members(org); requests=self.requests.list_requests(org)
             self.view.set_permissions(self.context)
-            self.view.set_members(members); self.view.set_peers(self.service.instances.repository.list_peers(org)); self.view.set_requests(requests,self.context.current_user.id); self.view.set_basket(self.basket.basket)
+            self.view.set_deadline_enabled(self.requests.deadline_enabled(org))
+            self.view.set_members(members); self.view.set_peers(self.service.instances.repository.list_peers(org))
+            user_ids = {
+                user_id for request in requests
+                for user_id in (request.requested_by_user_id, request.assigned_to_user_id)
+                if user_id is not None
+            }
+            outgoing = self.service.deliveries.list_for_organization(org,"OUTGOING")
+            incoming = self.service.deliveries.list_for_organization(org,"INCOMING")
+            current_user_id = self.context.current_user.id
+            can_audit_deliveries = self.context.has_permission("audit.view")
+            can_view_deliveries = self.context.has_permission("delivery.view")
+            outgoing = [
+                delivery for delivery in outgoing
+                if can_view_deliveries and (can_audit_deliveries or delivery.sender_user_id == current_user_id)
+            ]
+            incoming = [
+                delivery for delivery in incoming
+                if can_view_deliveries and (can_audit_deliveries or delivery.recipient_user_id == current_user_id)
+            ]
+            user_ids.update(
+                user_id for delivery in (*outgoing, *incoming)
+                for user_id in (delivery.sender_user_id, delivery.recipient_user_id)
+                if user_id is not None
+            )
+            user_names, departments = self._presentation_identities(org, user_ids)
+            request_protocols = {}
+            for delivery in (*outgoing, *incoming):
+                if delivery.request_id is not None:
+                    request_protocols.setdefault(delivery.request_id, delivery.protocol_number)
+            self.view.set_requests(
+                requests, current_user_id, user_names, departments,
+                request_protocols,
+            )
+            document_names = {}
+            for delivery in (*outgoing, *incoming):
+                items = self.service.items.list_by_delivery(delivery.id)
+                names = [item.logical_name for item in items]
+                if len(names) == 1:
+                    document_names[delivery.id] = names[0]
+                elif names:
+                    document_names[delivery.id] = f"{len(names)} arquivos"
+            self.view.set_basket(self.basket.basket)
             receipts=self.service.receipts.list_for_organization(org)
-            self.view.set_deliveries(self.service.deliveries.list_for_organization(org,"OUTGOING"),self.service.deliveries.list_for_organization(org,"INCOMING"),[receipt.delivery_id for receipt in receipts]); self.view.set_history(self.service.history.list(org))
+            self.view.set_deliveries(
+                outgoing, incoming, [receipt.delivery_id for receipt in receipts],
+                user_names, departments, document_names,
+            )
+            self.view.set_history(self.service.history.list(org))
         except Exception as exc:self._error(exc)
+
+    def _presentation_identities(self, organization_id, user_ids):
+        """Resolve only identity and department data inside the active organization."""
+        if not user_ids:
+            return {}, {}
+        placeholders = ",".join("?" for _ in user_ids)
+        rows = self.documents.database.fetch_all(
+            f"""SELECT user.id, user.display_name, department.name AS department_name
+                FROM users user
+                JOIN organization_members member
+                  ON member.user_id=user.id AND member.organization_id=?
+                LEFT JOIN department_members link
+                  ON link.user_id=user.id AND link.organization_id=member.organization_id
+                LEFT JOIN departments department
+                  ON department.id=link.department_id
+                 AND department.organization_id=member.organization_id
+                WHERE user.id IN ({placeholders})""",
+            (organization_id, *sorted(user_ids)),
+        )
+        names = {int(row["id"]): row["display_name"] for row in rows}
+        departments = {
+            int(row["id"]): row["department_name"]
+            for row in rows if row["department_name"]
+        }
+        return names, departments
     def create_request(self,values):
         try:
             created=self.requests.create(self.documents.active_organization_id,**values)
+            self.view.request_created()
             peer=next((item for item in self.service.instances.repository.list_peers(self.documents.active_organization_id) if item.owner_user_id==created.assigned_to_user_id),None)
             if peer is not None:
                 self.request_worker=RequestSendWorker(self.coordinator,created.id,peer,self.view)
@@ -475,7 +547,26 @@ class DocumentDeliveryController:
             fingerprint=(org,user,tuple((r.id,r.status,r.title,r.updated_at) for r in requests))
             if fingerprint!=self._request_fingerprint:
                 self._request_fingerprint=fingerprint
-                self.view.set_requests(requests,user)
+                if hasattr(self, "service"):
+                    user_ids = {
+                        user_id for request in requests
+                        for user_id in (request.requested_by_user_id, request.assigned_to_user_id)
+                        if user_id is not None
+                    }
+                    names, departments = self._presentation_identities(org, user_ids)
+                    protocols = {}
+                    for direction in (("OUTGOING", "INCOMING") if self.context.has_permission("delivery.view") else ()):
+                        visible = self.service.deliveries.list_for_organization(org, direction)
+                        if direction == "OUTGOING":
+                            visible = [item for item in visible if item.sender_user_id == user or self.context.has_permission("audit.view")]
+                        else:
+                            visible = [item for item in visible if item.recipient_user_id == user or self.context.has_permission("audit.view")]
+                        for delivery in visible:
+                            if delivery.request_id is not None:
+                                protocols.setdefault(delivery.request_id, delivery.protocol_number)
+                    self.view.set_requests(requests, user, names, departments, protocols)
+                else:
+                    self.view.set_requests(requests,user)
             self.view.set_unread(self.notifications.unread)
             self._update_request_badge(len(self.notifications.unread))
             if new:

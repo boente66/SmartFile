@@ -2,7 +2,7 @@
 
 **Versão do manual:** 2.3 — solicitações, entregas, visualização PDF e assinaturas
 
-**Atualizado em:** 23/12/2026
+**Atualizado em:** 25/12/2026
 
 **Aplicação:** SmartFile — Mini GED Local
 
@@ -544,7 +544,15 @@ Ele não substitui a sincronização em nuvem nem o transporte NAS empresarial.
 
 ### Etapas e atalhos do painel
 
-![Solicitações e Entregas — criação e atendimento de pedidos com dados fictícios](./images/solicitacoes/solicitacao-documentos.png)
+![Painel de Solicitações e Entregas no tema claro](./images/solicitacoes/evidencias/light-entrada.png)
+
+Cada linha mostra as iniciais e o nome do solicitante, o departamento de origem,
+o documento pedido, a data e a situação. A pesquisa filtra a etapa selecionada
+por solicitante, departamento, documento ou protocolo. A seleção abre à direita
+os detalhes históricos em modo somente leitura e as ações permitidas para a
+sessão atual.
+
+![Solicitação selecionada com identificação e detalhes](./images/solicitacoes/evidencias/light-solicitacao_selecionada.png)
 
 
 
@@ -557,6 +565,15 @@ para consultar protocolos destinados a você.
 **Criadas por mim**, **Recebidos**, **Enviados** e **Histórico** são atalhos
 complementares. Na etapa Preparação, selecione uma solicitação atendida para
 usar **Preparar entrega da solicitação**. Marcar atendida não prova a entrega.
+
+**Nova solicitação** abre um formulário separado do atendimento. O solicitante
+é preenchido pela sessão autenticada. Responsável e destinatário são escolhas
+operacionais distintas. Nas listas de entrega, o SmartFile identifica remetente,
+destinatário, departamento, arquivos, data, protocolo e situação sem confundir a
+quantidade de protocolos com a quantidade de arquivos.
+
+![Formulário separado de nova solicitação](./images/solicitacoes/evidencias/light-nova_solicitacao.png)
+![Entrega de documentos na lista de envios](./images/solicitacoes/evidencias/light-entregas_enviadas.png)
 
 As opções **Som para novas solicitações** e **Animação para novas solicitações**
 controlam avisos de novos pedidos. Desmarcá-las não impede o recebimento.
@@ -652,7 +669,7 @@ estado escolhido manualmente.
 6. Informe uma mensagem opcional e envie. O protocolo é criado sem uma
    solicitação associada.
 
-![Cesta de entrega — itens, destinatário, instalação, mensagem e protocolo](./images/solicitacoes/cesta-entrega-documentos.png)
+![Cesta de entrega — itens, destinatário, instalação e mensagem](./images/solicitacoes/evidencias/light-cesta_de_documentos.png)
 
 ### Destinatário offline
 
