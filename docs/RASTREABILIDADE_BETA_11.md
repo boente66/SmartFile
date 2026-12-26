@@ -1,9 +1,10 @@
 # Rastreabilidade — SmartFile 0.9.0-beta.11 Organizacional
 
-**Estado do registro:** branch `feat/smartfile-studio`; consolidação e publicação
-pendentes. **Não é aprovação comercial nem homologação física.** O HEAD
-consultado antes desta intervenção era `2edbcf2` (25/12/2026). O commit desta
-intervenção será registrado no histórico Git após a revisão final.
+**Estado do registro:** branch `feat/smartfile-studio`; builds Beta 11 e
+validações automatizadas Linux/Windows concluídos. Artefatos temporários de CI
+disponíveis para testes físicos do responsável. **Não é aprovação comercial nem
+homologação física.** Esta etapa continuou o trabalho iniciado a partir de
+`2edbcf2` (25/12/2026); commits e CI estão preservados no histórico da branch.
 
 ## Resultados automatizados desta revisão
 
@@ -12,6 +13,10 @@ intervenção será registrado no histórico Git após a revisão final.
 | Regressões de PDF e entregas: `tests/test_pdf_viewer.py`, `tests/test_document_delivery.py`, `tests/test_request_notifications.py`, `tests/test_delivery_document_picker.py` e `tests/test_delivery_protocol.py` | 40 passed, 1 warning, 0 failed (71,86 s) | Qt offscreen; PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Suíte completa (`pytest -q --maxfail=1`) | 855 passed, 1 warning, 0 failed (1403,66 s) | Executada na cópia local em `/tmp` do HEAD com as alterações rastreadas aplicadas e o novo ícone incluído. PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Verificações estáticas | `compileall` e `git diff --check` passaram. | `compileall` cobre `app` e `scripts`. |
+| Linux CI (`51986112474`) | 855 passed; build `.deb`, auditoria ABI e instalação/reinstalação passaram em Ubuntu 22.04 e 24.04. | [Workflow e artefato Linux](https://github.com/boente66/SmartFile/actions/runs/51986112474); checksum do ZIP: `755c919b29e8cc8e8c98ad0efdeee71fe65e93bbab0be4f8ba22adaf0ad7c422`. Artefato do Actions é temporário. |
+| Windows CI (`51984667750`) | 855 passed, 1 warning; bundle auditado, smoke test, instalador e pacote portátil construídos. | [Workflow e artefato Windows](https://github.com/boente66/SmartFile/actions/runs/51984667750); SHA-256 do ZIP: `2478f941472d52e55853e5b5c7a503074482173e3bb1327c159adb1e01fdd05c`. Artefato do Actions é temporário. |
+| Baseline Linux | Auditoria passou com máximo `GLIBC_2.35` e `GLIBCXX_3.4.30`. | O limite C++ acompanha o `libstdc++6` atualizado no runner Jammy; testes de instalação confirmaram o pacote em Ubuntu 22.04 e 24.04. |
+| Testes de empacotamento após ajuste de baseline | 17 passed. | `tests/test_linux_packaging.py`; valida os valores padrão dos dois scripts de build/auditoria. |
 
 ## Refinamentos REF
 
@@ -49,14 +54,14 @@ intervenção será registrado no histórico Git após a revisão final.
 
 | ID | Arquivos/componentes | Commit | Teste/evidência | Limitação | Situação |
 |---|---|---|---|---|---|
-| DIST-001 | `.github/workflows/build-windows.yml`; `packaging/windows/` | Sem build beta.11 | Workflow existente, não executado nesta revisão | Runner Windows, teste de instalação e artefato real pendentes | Pendente |
+| DIST-001 | `.github/workflows/build-windows.yml`; `packaging/windows/` | Build Beta 11 via CI | Workflow `51984667750`: 855 testes passaram, bundle/instalador/portátil gerados e enviados | Teste físico em equipamento do responsável pendente | Build automatizado concluído; homologação física pendente |
 | DIST-002 | Nenhum workflow macOS identificado | — | Nenhum build | Runner, assinatura e notarização não disponíveis nesta sessão | Bloqueado |
-| DIST-003 | `.github/workflows/build-linux-deb.yml`; `scripts/build_linux_deb.sh` | Sem build beta.11 | Pipeline Linux existente | Pacote dedicado e teste na versão Mint declarada pendentes | Pendente |
+| DIST-003 | `.github/workflows/build-linux-deb.yml`; `scripts/build_linux_deb.sh` | Build Beta 11 via CI | Workflow `51986112474`: 855 testes passaram; `.deb` instalado, iniciado, reinstalado e removido com dados preservados em Ubuntu 22.04/24.04 | Mint e hardware do responsável ainda precisam de teste físico | Build automatizado concluído; homologação física pendente |
 | DIST-004 | `.github/workflows/build-linux-deb.yml` | Sem build Ubuntu 26.10 | Nenhum build específico | Runner e bibliotecas-alvo não verificados | Pendente |
 | DIST-005 | `.github/workflows/build-linux-deb.yml` | Sem build Debian Stable | Nenhum build específico | Release estável e dependências-alvo precisam ser fixadas e verificadas | Pendente |
-| DIST-006 | `.github/workflows/`; `packaging/`; `scripts/build_linux_deb.sh` | Infra existente parcial | Workflows Windows/Linux já presentes | Builds, checksums beta.11 e rastreabilidade de artefatos ainda não realizados | Pendente |
+| DIST-006 | `.github/workflows/`; `packaging/`; `scripts/build_linux_deb.sh` | Builds Beta 11 no CI | Artefatos temporários Linux (271 MB) e Windows (317 MB) com checksum registrados acima | Downloads do GitHub Actions expiram; não há release pública | Builds concluídos para teste |
 | DIST-007 | `README.md`; `docs/LICENCA_E_DISTRIBUICAO.md` | Consolidação pendente | README declara cada destino e indisponibilidade | Links diretos, tamanhos e checksums só podem existir após builds/publicação | Implementado, aguardando teste físico |
-| DIST-008 | `README.md`; `LICENSE`; `docs/LICENCA_E_DISTRIBUICAO.md`; notas beta.11 | Consolidação pendente | Aviso experimental incluído | Release GitHub ainda não publicada | Implementado e testado |
+| DIST-008 | `README.md`; `LICENSE`; `docs/LICENCA_E_DISTRIBUICAO.md`; notas beta.11 | Branch experimental | Aviso experimental e escopo Beta 11 registrados | Nenhuma tag, merge para `main` ou release pública foi criada | Implementado e testado |
 
 ## Segurança SEG
 
