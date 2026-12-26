@@ -1,5 +1,17 @@
 # Capturas SmartFile beta.7
 
+## Módulos da interface atual — 26/12/2026
+
+Capturas diretas dos widgets Qt da branch atual, montados na janela principal e
+alimentados por dados fictícios. Para repetir a captura em um ambiente de
+desenvolvimento com dependências instaladas, execute
+`.venv/bin/python scripts/capture_manual_modules.py`.
+
+- [Documentos](../../docs/images/modulos/documents.png)
+- [Converter](../../docs/images/modulos/converter.png)
+- [Captura e PDF](../../docs/images/modulos/capture_pdf.png)
+- [Solicitações e Entregas](../../docs/images/modulos/deliveries.png)
+
 Imagens fornecidas pelo usuário em 13/10/2026, preservadas sem alteração de pixels.
 Nomes e valores de sessão são exemplos, não configuração padrão.
 

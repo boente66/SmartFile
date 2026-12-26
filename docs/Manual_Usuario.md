@@ -8,6 +8,23 @@
 
 **Plataformas:** Linux e Windows
 
+## Mapa visual dos módulos
+
+As telas a seguir foram capturadas da interface Qt atual em 26/12/2026. O
+ambiente, os nomes e os documentos são fictícios; a página mostrada em Captura e
+PDF é uma folha de demonstração criada para esta captura. A navegação principal
+da versão documentada contém quatro módulos:
+
+| Módulo | Captura atual | O que reúne |
+|---|---|---|
+| Documentos | ![Módulo Documentos](images/modulos/documents.png) | GED local, pastas, filtros, favoritos e detalhes |
+| Converter | ![Módulo Converter](images/modulos/converter.png) | Seleção de origem, formato de saída e progresso |
+| Captura e PDF | ![Módulo Captura e PDF](images/modulos/capture_pdf.png) | Digitalização, páginas, geometria, preview e exportação |
+| Solicitações e Entregas | ![Módulo Solicitações e Entregas](images/modulos/deliveries.png) | Fluxo de atendimento, envio e acompanhamento por protocolo |
+
+As capturas representam o tema claro. O restante deste manual mantém imagens
+específicas de fluxos, temas e etapas quando ajudam a explicar uma operação.
+
 > **SmartFile 0.9.0-beta.11 — Edição Organizacional — versão sob testes.**
 > Uso exclusivo para avaliação técnica, testes progressivos e homologação.
 > Comercialização e utilização em ambientes críticos de produção não estão
@@ -237,6 +254,8 @@ perfil não apaga pastas nem documentos.
 
 ## 6. Documentos
 
+![Documentos — tela atual do módulo com dados fictícios](images/modulos/documents.png)
+
 As capturas abaixo mostram a mesma tela com os temas escuro e claro. O tema é
 configurado em **Configurações → Aparência** e a preferência é salva por usuário.
 
@@ -403,6 +422,8 @@ ultrapassarem o novo limite.
 
 ## 6A. Conversor de arquivos
 
+![Converter — tela atual do módulo com arquivo de demonstração](images/modulos/converter.png)
+
 
 
 O módulo **Converter** aceita arquivos selecionados diretamente no computador ou
@@ -457,6 +478,8 @@ PDFs digitalizados sem camada de texto não podem ser pesquisados nesta fase. O
 visualizador não executa OCR automaticamente.
 
 ## 8. Captura e PDF
+
+![Captura e PDF — tela atual do módulo com uma página de demonstração](images/modulos/capture_pdf.png)
 
 **Captura e PDF** reúne a experiência de Scanner e PDF Tools em um único
 workspace, mantendo internamente separados os serviços de aquisição, composição,
@@ -542,6 +565,8 @@ fonte ADF foi escolhida, mas não há papel no alimentador; coloque as folhas ou
 troque a fonte para mesa/Flatbed.
 
 ## 9. Solicitações e Entregas
+
+![Solicitações e Entregas — tela atual do módulo com solicitação fictícia](images/modulos/deliveries.png)
 
 O painel **Solicitações e Entregas** atende dois casos de uso: responder a um
 pedido documental e enviar documentos diretamente para outro usuário/SmartFile.
