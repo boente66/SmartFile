@@ -15,6 +15,21 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "docs" / "Manual_Usuario.md"
 OUTPUT = ROOT / "docs" / "Manual_Usuario.pdf"
 IMAGE_PATTERN = re.compile(r"^!\[(?P<alt>[^]]*)\]\(<(?P<angle>[^>]+)>\)$|^!\[(?P<plain_alt>[^]]*)\]\((?P<plain>[^)]+)\)$")
+LINK_PATTERN = re.compile(r"\[(?P<label>[^]]+)\]\((?P<url>https?://[^\s)]+)\)")
+
+
+def _markdown_inline(line: str) -> str:
+    """Render basic Markdown links as clickable ReportLab link annotations."""
+    parts = []
+    offset = 0
+    for match in LINK_PATTERN.finditer(line):
+        parts.append(escape(line[offset:match.start()]))
+        href = escape(match.group("url"), {"\"": "&quot;"})
+        label = escape(match.group("label"))
+        parts.append(f'<link href="{href}" color="#166534">{label}</link>')
+        offset = match.end()
+    parts.append(escape(line[offset:]))
+    return "".join(parts).replace("**", "").replace("`", "")
 
 
 def _manual_image(line: str, source: Path = SOURCE):
@@ -88,10 +103,9 @@ def build(source: Path = SOURCE, output: Path = OUTPUT) -> None:
         elif line.startswith("### "):
             story.append(Paragraph(escape(line[4:]), styles["Heading2"]))
         elif line.startswith("- "):
-            story.append(Paragraph("• " + escape(line[2:]), styles["BodyText"]))
+            story.append(Paragraph("• " + _markdown_inline(line[2:]), styles["BodyText"]))
         else:
-            text = escape(line).replace("**", "").replace("`", "")
-            story.append(Paragraph(text, styles["BodyText"]))
+            story.append(Paragraph(_markdown_inline(line), styles["BodyText"]))
     document = SimpleDocTemplate(
         str(output), pagesize=A4, rightMargin=20 * mm, leftMargin=30 * mm,
         topMargin=30 * mm, bottomMargin=20 * mm,

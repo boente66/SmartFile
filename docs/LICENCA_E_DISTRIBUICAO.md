@@ -31,6 +31,8 @@ de homologação posterior conduzida pelo responsável pelo SmartFile.
 
 ## Artefatos
 
-Nenhum instalador beta.11 é declarado disponível neste repositório enquanto
-não houver um artefato real, executável, validado e publicado com checksum. A
-matriz atualizada de sistemas e links encontra-se no [README](../README.md).
+Os instaladores beta.11 estão disponíveis para avaliação como artefatos
+temporários de GitHub Actions, com checksums nos pacotes. O download exige uma
+conta com acesso ao repositório e os artefatos expiram em 25/01/2027; ainda não
+há assets de release pública permanente. A matriz, os links e o estado de
+validação estão no [README](../README.md).

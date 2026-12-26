@@ -14,8 +14,8 @@ Esta etapa continuou o trabalho iniciado a partir de
 | Regressões de PDF e entregas: `tests/test_pdf_viewer.py`, `tests/test_document_delivery.py`, `tests/test_request_notifications.py`, `tests/test_delivery_document_picker.py` e `tests/test_delivery_protocol.py` | 40 passed, 1 warning, 0 failed (71,86 s) | Qt offscreen; PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Suíte completa (`pytest -q --maxfail=1`) | 855 passed, 1 warning, 0 failed (1403,66 s) | Executada na cópia local em `/tmp` do HEAD com as alterações rastreadas aplicadas e o novo ícone incluído. PyMuPDF/`fitz` emite aviso de API deprecada. |
 | Verificações estáticas | `compileall` e `git diff --check` passaram. | `compileall` cobre `app` e `scripts`. |
-| Linux CI (`51991176444`, `main`) | Build `.deb`, auditoria ABI e instalação/reinstalação passaram em Ubuntu 22.04 e 24.04. | [Workflow Linux](https://github.com/boente66/SmartFile/actions/runs/51991176444) · [Baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). Artefato temporário, expira em 25/01/2027. |
-| Windows CI (`51991176491`, `main`) | 855 testes passaram; bundle auditado, smoke test, instalador Setup e Portable construídos. | [Workflow Windows](https://github.com/boente66/SmartFile/actions/runs/51991176491) · [Baixar Setup, Portable e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). Artefato temporário, expira em 25/01/2027. |
+| Linux CI (`51991176444`, `main`) | Build `.deb` e auditoria ABI passaram em Ubuntu 22.04; instalação e reinstalação passaram em Ubuntu 22.04 e 24.04. | [Workflow Linux](https://github.com/boente66/SmartFile/actions/runs/51991176444) · [Baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). Artefato temporário, expira em 25/01/2027. |
+| Windows CI (`51991176491`, `main`) | 855 testes passaram; bundle auditado e executado em smoke test; Setup e Portable foram construídos, sem smoke test individual dos pacotes. | [Workflow Windows](https://github.com/boente66/SmartFile/actions/runs/51991176491) · [Baixar Setup, Portable e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). Artefato temporário, expira em 25/01/2027. |
 | Baseline Linux | Auditoria passou com máximo `GLIBC_2.35` e `GLIBCXX_3.4.30`. | O limite C++ acompanha o `libstdc++6` atualizado no runner Jammy; testes de instalação confirmaram o pacote em Ubuntu 22.04 e 24.04. |
 | Testes de empacotamento após ajuste de baseline | 17 passed. | `tests/test_linux_packaging.py`; valida os valores padrão dos dois scripts de build/auditoria. |
 
@@ -61,8 +61,8 @@ Esta etapa continuou o trabalho iniciado a partir de
 | DIST-004 | `.github/workflows/build-linux-deb.yml` | Sem build Ubuntu 26.10 | Nenhum build específico | Runner e bibliotecas-alvo não verificados | Pendente |
 | DIST-005 | `.github/workflows/build-linux-deb.yml` | Sem build Debian Stable | Nenhum build específico | Release estável e dependências-alvo precisam ser fixadas e verificadas | Pendente |
 | DIST-006 | `.github/workflows/`; `packaging/`; `scripts/build_linux_deb.sh` | Builds Beta 11 no CI | Artefatos temporários Linux (271 MB) e Windows (317 MB) com checksum registrados acima | Downloads do GitHub Actions expiram; não há release pública | Builds concluídos para teste |
-| DIST-007 | `README.md`; `docs/LICENCA_E_DISTRIBUICAO.md` | Consolidação pendente | README declara cada destino e indisponibilidade | Links diretos, tamanhos e checksums só podem existir após builds/publicação | Implementado, aguardando teste físico |
-| DIST-008 | `README.md`; `LICENSE`; `docs/LICENCA_E_DISTRIBUICAO.md`; notas beta.11 | Branch experimental | Aviso experimental e escopo Beta 11 registrados | Nenhuma tag, merge para `main` ou release pública foi criada | Implementado e testado |
+| DIST-007 | `README.md`; `docs/LICENCA_E_DISTRIBUICAO.md` | Builds beta.11 na `main`, commit `9eb5678124ff31b4d33305ec040e594ae8bda0ea` | Links para artefatos Windows e Linux, com checksums incluídos nos ZIPs | Exigem conta com acesso ao repositório, expiram em 25/01/2027 e não substituem homologação física | Links disponíveis para avaliação; homologação física pendente |
+| DIST-008 | `README.md`; `LICENSE`; `docs/LICENCA_E_DISTRIBUICAO.md`; notas beta.11 | Integrada à `main`; distribuição ainda experimental | Aviso experimental e escopo Beta 11 registrados | Não há release/tag pública permanente; aprovação comercial e revisão de segurança pendentes | Implementado e integrado |
 
 ## Segurança SEG
 
@@ -78,5 +78,7 @@ Esta etapa continuou o trabalho iniciado a partir de
 - Os artefatos de CI acima exigem login no GitHub e expiram; ainda não há assets
   permanentes de uma release beta.11.
 
-Não publicar uma release nem fazer merge para `main` enquanto houver falha
-impeditiva conhecida ou antes de concluir os critérios técnicos de consolidação.
+O merge beta.11 para `main` já ocorreu no commit identificado acima; a
+restrição de merge anterior não se aplica mais. Uma release pública permanente
+continua bloqueada até que falhas impeditivas sejam resolvidas e os critérios
+técnicos de consolidação sejam concluídos.

@@ -25,8 +25,8 @@
 ## Validação e limites
 
 Os testes automatizados devem ser executados no commit identificado pela
-release. Este arquivo não declara aprovação física, homologação comercial,
-assinatura/notarização de instaladores nem disponibilidade de builds. Consulte
+release. Este arquivo não declara aprovação física, homologação comercial nem
+assinatura/notarização de instaladores. Consulte
 o [relatório de rastreabilidade](RASTREABILIDADE_BETA_11.md) e o
 [roteiro de homologação física](studio/HOMOLOGACAO_FISICA.md).
 

@@ -1364,20 +1364,20 @@ Actions que contém o instalador e seu checksum SHA-256. Extraia o ZIP antes de
 instalar. O GitHub exige uma conta com acesso ao repositório; estes artefatos
 temporários expiram em **25/01/2027**.
 
-- **Windows x64:** [baixar Setup, portátil e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). O CI executou smoke test do bundle e construiu Setup e Portable.
-- **Linux amd64:** [baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). O CI validou instalação e reinstalação em Ubuntu 22.04 e 24.04.
+- **Windows x64:** [baixar Setup, portátil e checksums](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669). O CI executou smoke test do bundle e construiu Setup e Portable, sem smoke test individual dos pacotes.
+- **Linux amd64:** [baixar `.deb` e checksum](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463). O build e a auditoria ABI foram feitos em Ubuntu 22.04; instalação e reinstalação passaram em Ubuntu 22.04 e 24.04.
 
 Depois de extrair o ZIP, compare o SHA-256 do instalador com o arquivo `.sha256`
 correspondente antes da instalação. A beta.11 é destinada a avaliação; a
 homologação física e a revisão de segurança permanecem pendentes. Não use os
 artefatos beta.10 como se fossem beta.11.
 
-O procedimento beta.10 abaixo é apenas histórico e não identifica a Beta 11:
+Se o APT rejeitar a instalação, baixe novamente o ZIP do [artefato Linux beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463), extraia o `.deb`, valide o SHA-256 listado no pacote e repita a instalação. Use o nome real do pacote incluído no ZIP; não use o pacote histórico beta.10.
 
 ```bash
 cd ~/Downloads
-sha256sum -c smartfile_0.9.0.beta10_amd64.deb.sha256
-sudo apt install ./smartfile_0.9.0.beta10_amd64.deb
+sha256sum -c smartfile_0.9.0~beta11_amd64.deb.sha256
+sudo apt install ./smartfile_0.9.0~beta11_amd64.deb
 ```
 
 O SmartFile pode ser aberto pelo menu de aplicativos ou pelo comando
@@ -1523,23 +1523,24 @@ web. Sem base configurada, a emissão continua no modo local. **Revogar registro
 exige permissão e motivo; não apaga o original. Não compartilhe credenciais ou
 endereços locais para tentar tornar um QR acessível a terceiros.
 
-## 22. Atualização, Windows e documentação oficial
+## 22. Atualização Beta 11, Windows e documentação oficial
 
-Baixe os pacotes e checksums na [release beta.10](https://github.com/boente66/SmartFile/releases/tag/v0.9.0-beta.10).
-No Windows x64, escolha **Setup** para instalação ou **Portable** para extração
-em uma pasta e execução de SmartFile.exe. Confira o SHA-256, por exemplo com
-`Get-FileHash` no PowerShell, comparando com o arquivo .sha256 correspondente.
-Não execute o Portable diretamente dentro do ZIP.
+Use os links e os checksums beta.11 da seção **17. Instalação e disponibilidade
+da Beta 11**. No Windows x64, escolha **Setup** para instalação ou **Portable**
+para extração em uma pasta e execução de SmartFile.exe. Confira o SHA-256, por
+exemplo com `Get-FileHash` no PowerShell, comparando com o arquivo .sha256
+correspondente. Não execute o Portable diretamente dentro do ZIP.
 
-A beta.10 utiliza schema 24 e migra os bancos anteriores, incluindo schema 23. Faça backup antes de atualizar;
-uma versão antiga não abre o banco já migrado. O backup ZIP inclui documentos,
-comprovantes e originais canônicos, mas não credenciais externas. Não apague
-os dados locais para corrigir uma autorização de nuvem expirada: reconecte a
-conta do provedor e confira a fila de sincronização.
+A beta.11 utiliza schema 37 e migra bancos anteriores. Faça backup antes de
+atualizar; versões antigas não abrem o banco já migrado. O backup ZIP inclui
+documentos, comprovantes e originais canônicos, mas não credenciais externas.
+Não apague os dados locais para corrigir uma autorização de nuvem expirada:
+reconecte a conta do provedor e confira a fila de sincronização.
 
 Consulte o [índice oficial](README.md), a [documentação técnica](Documentacao_Tecnica.md)
-e as [notas da versão](RELEASE_NOTES_0.9.0-beta.10.md). Este manual descreve a beta.10;
-nomes e disponibilidade de ações dependem do perfil, permissões e seleção atual.
+e as [notas da versão](RELEASE_NOTES_0.9.0-beta.11.md). Este manual descreve a
+beta.11; nomes e disponibilidade de ações dependem do perfil, permissões e
+seleção atual.
 
 As capturas da beta.7 foram fornecidas pelo usuário e ilustram uma sessão de
 exemplo. Nomes, endereços LAN, contadores e protocolos exibidos não são valores

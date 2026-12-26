@@ -286,8 +286,8 @@ Eles expiram em **25/01/2027** e não são assets de uma release permanente.
 
 | Sistema e pacote | Download direto | Validação do build |
 |---|---|---|
-| 🪟 Windows x64 — Setup `.exe`, portátil `.zip` e checksums | [Baixar artefatos Windows beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669) | Bundle, smoke test, instalador e portátil passaram no CI |
-| 🐧 Linux amd64 — pacote `.deb` e checksum | [Baixar artefato Linux beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463) | Build, auditoria ABI e instalação/reinstalação passaram no CI em Ubuntu 22.04 e 24.04 |
+| 🪟 Windows x64 — Setup `.exe`, portátil `.zip` e checksums | [Baixar artefatos Windows beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176491/artifacts/17928683669) | Suíte automatizada, auditoria e smoke test do bundle passaram; Setup e Portable foram construídos, sem smoke test individual dos pacotes |
+| 🐧 Linux amd64 — pacote `.deb` e checksum | [Baixar artefato Linux beta.11](https://github.com/boente66/SmartFile/actions/runs/51991176444/artifacts/17928683463) | Build e auditoria ABI executados em Ubuntu 22.04; instalação e reinstalação passaram em Ubuntu 22.04 e 24.04 |
 | 🍎 macOS; Linux Mint e outras versões Linux | Indisponível | Sem pacote e validação dedicados |
 
 Consulte os [resultados do CI na main](docs/RASTREABILIDADE_BETA_11.md) e o
