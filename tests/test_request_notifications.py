@@ -96,7 +96,10 @@ def test_request_inbox_identity_search_and_details_are_localized():
     assert view.detail_values['department'].text()=='RH'
     assert view.detail_values['document'].text()=='Documento'
     assert view.detail_values['protocol'].text()=='SF-2026-001'
-    assert view.detail_values['created'].text()=='12/09/2026 às 09:35'
+    expected_created = datetime.fromisoformat(first.created_at).astimezone().strftime(
+        '%d/%m/%Y às %H:%M'
+    )
+    assert view.detail_values['created'].text() == expected_created
     assert 'OPEN' not in view.detail_values['status'].text()
     transitions=[]
     view.request_status_requested.connect(lambda request_id, status: transitions.append((request_id, status)))
