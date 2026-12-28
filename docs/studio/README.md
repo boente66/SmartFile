@@ -9,7 +9,7 @@ orienta as tarefas cotidianas.
 
 O Studio separa definições operacionais dos rascunhos. A janela de trabalho oferece rascunhos e ensaios, padrões publicados e histórico/auditoria. O acesso está em **Configurações → Configuração documental → Abrir SmartFile Studio** e também no botão **Studio** da barra de Documentos. A ação aparece apenas para OWNER/ADMIN da organização ou administrador do sistema.
 
-Na aba **Rascunhos e ensaios**, a árvore à esquerda lista as pastas da organização e os rascunhos salvos. Clique com o botão esquerdo em uma pasta para vinculá-la ao JSON em edição; essa seleção preenche `folder_id` com o identificador real da pasta na organização selecionada. O editor mantém a definição JSON do motor existente, oferece visualização dos campos, salva rascunhos isolados, valida destino e conflitos e executa ensaios sem publicar nem gravar documentos. A gravação usa revisão otimista para detectar alterações concorrentes.
+Na aba **Rascunhos e ensaios**, a árvore à esquerda lista as pastas da organização e os rascunhos salvos. Clique com o botão esquerdo em uma pasta para vinculá-la ao JSONC em edição; essa seleção preenche `folder_id` com o identificador real da pasta na organização selecionada. O editor preserva o texto JSONC do rascunho, oferece visualização dos campos, valida destino e conflitos e executa ensaios sem gravar documentos. A gravação usa revisão otimista para detectar alterações concorrentes.
 
 O contrato do motor documental é preservado: `name`, `version`, `separator`, `fields`, `classification` e `validation`. Campos tipados aceitam as regras do `DocumentPatternEngine`, incluindo valores permitidos e datas. Índices próprios e herdados são resolvidos pelo motor e informam sua origem. Destinos são associados a pastas reais da organização por meio de vínculos/snapshots de publicação; a migração não reduz o contrato a `folder_id`, `key` e `label`.
 
@@ -45,6 +45,47 @@ As capturas foram geradas da interface Qt real, usando banco temporário, rascun
 - SmartFile: [studio-ensaio-tema-smartfile.png](./studio-ensaio-tema-smartfile.png)
 
 Consulte [INTEGRACAO.md](./INTEGRACAO.md) para os fluxos do GED e [HOMOLOGACAO_FISICA.md](./HOMOLOGACAO_FISICA.md) para procedimentos físicos.
+
+## JSONC e contrato v2
+
+O editor aceita JSONC com comentários `//` e `/* ... */`. Salvar e reabrir um
+rascunho conserva o texto original e os comentários. Marcadores dentro de
+strings são conteúdo. Bloco sem fechamento, JSON inválido e chaves duplicadas
+são erros. Validação e ensaio usam o objeto JSON parseado; o texto editável e
+a representação executável aparecem com estados distintos no editor.
+
+O v2 declara `schema_version: 2`, `code_definition` (`separator`, `escape`,
+`parts`), `classification` e `fields` com `key`, `type` e `required`. O token
+`classification` ocupa um único componente externo e serializa como array JSON
+ordenado com os valores de classificação resolvidos pela hierarquia de pastas.
+Cada chave de classificação precisa também de um campo tipado e obrigatório.
+Os outros tokens de `parts` nomeiam todos os campos de metadados, uma vez
+cada. A profundidade é variável dentro dos limites de segurança do motor; não
+existe unidade organizacional obrigatória.
+
+No código, o escape seguido do separador inclui separadores no valor, e o
+escape dobrado inclui o próprio escape. `\e` indica campo opcional ausente;
+campo obrigatório e componentes vazios fora desse marcador são rejeitados.
+Strings preservam zeros à esquerda. `int`, `decimal` e `date` são validados
+pelos tipos e formatos configurados. A especificação completa e exemplos estão
+no [Manual para desenvolvedores — tipos documentais](../Manual_Desenvolvedor_Tipos_Documentais.md).
+
+Contratos legados sem `schema_version` continuam no leitor v1 e não são
+convertidos automaticamente. Editar um rascunho v2 não reescreve publicações,
+snapshots ou classificações existentes.
+
+## Teste físico no Linux Mint
+
+Em uma cópia de homologação do repositório, instale as dependências documentadas
+e execute `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q
+tests/test_document_pattern_engine.py tests/test_document_pattern_service.py
+tests/test_studio_service.py tests/test_document_pattern_ui.py tests/test_studio_view.py`.
+Depois inicie o aplicativo no desktop Linux Mint, abra o Studio com uma
+organização e pastas de teste, cole o exemplo JSONC do manual, salve, feche e
+reabra o rascunho para conferir os comentários. Valide e ensaie um código
+válido; depois experimente uma chave duplicada, comentário de bloco sem fim e
+componente opcional obrigatório para confirmar os erros. Use somente banco e
+organização descartáveis de homologação; não altere publicações ou dados reais.
 
 ## Capturas atuais da inclusão por código
 

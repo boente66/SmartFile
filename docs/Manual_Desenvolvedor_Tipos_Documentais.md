@@ -24,6 +24,80 @@ O motor canônico aceita o contrato abaixo. Não converta a definição para um 
 
 Tipos suportados pelo motor: `string`, `int`, `decimal`, `bool` e `date`. Campos também aceitam `required`, `allowed_values`, `min`, `max` e `max_length` conforme o tipo. Datas usam `format`: `ddMMyyyy`, `yyyyMMdd`, `dd/MM/yyyy` ou `yyyy-MM-dd`. Verifique os limites e regras no [`DocumentPatternEngine`](../app/services/document_pattern_engine.py).
 
+## Contrato v2 e JSONC
+
+Contratos sem `schema_version` continuam sendo lidos como v1. Contratos novos
+podem declarar `schema_version: 2`; o v2 usa `fields[].key`, `type` e
+`required`, uma lista `classification` independente dos metadados e um objeto
+`code_definition`. Cada chave de `classification` também declara um campo
+tipado e obrigatório; seus valores são resolvidos pela hierarquia de pastas.
+Não há requisito de unidade organizacional nem limite artificial de dois ou
+três níveis. Os limites de segurança existentes continuam valendo.
+
+```jsonc
+{
+  // Texto mantido no rascunho do Studio
+  "schema_version": 2,
+  "name": "Documentos de RH",
+  "version": 1,
+  "code_definition": {
+    "separator": "_",
+    "escape": "\\",
+    "parts": ["classification", "matricula", "descricao", "data_inicial", "data_final"]
+  },
+  "classification": ["regiao", "setor", "tipo_documental"],
+  "fields": [
+    {"key": "regiao", "type": "string"},
+    {"key": "setor", "type": "string"},
+    {"key": "tipo_documental", "type": "int"},
+    {"key": "matricula", "type": "string", "required": true},
+    {"key": "descricao", "type": "string", "required": true},
+    {"key": "data_inicial", "type": "date", "format": "yyyy-MM-dd", "required": false},
+    {"key": "data_final", "type": "date", "format": "yyyy-MM-dd", "required": false}
+  ]
+}
+```
+
+`code_definition.parts` lista cada campo de metadados uma vez e contém o
+componente especial `classification` uma vez. Esse componente é um array JSON
+de valores textuais na ordem da lista `classification`; assim, a quantidade de
+níveis pode variar sem mudar a gramática externa. Um código ilustrativo é
+`["N","RH","4"]_001024_RES\_CISAO_\\backup_\e_\e` (na forma textual real,
+os escapes aparecem como uma barra invertida antes do separador, duas para
+representar uma barra invertida, e `\e` para campo opcional ausente). Use
+`DocumentPattern.encode(values)` para gerar a forma canônica em código.
+
+Regras determinísticas do código v2:
+
+- `separator` tem de 1 a 8 caracteres não alfanuméricos, sem espaços; `escape`
+  é um caractere não alfanumérico, sem espaço e não pode ocorrer no separador.
+- O escape seguido do separador representa o separador literal. O escape
+  dobrado representa o próprio escape. Qualquer outro escape é inválido.
+- O componente opcional ausente é exatamente `\e` no código. Campos
+  obrigatórios não aceitam esse marcador; componentes vazios não representam
+  valor string vazio.
+- A quantidade de componentes externos deve corresponder exatamente a
+  `code_definition.parts`. O componente `classification` deve conter um array
+  JSON com quantidade e ordem exatas dos índices declarados.
+- `string` preserva zeros à esquerda (`001024`). `int` e `decimal` são
+  interpretados numericamente e não preservam zeros de apresentação. Datas
+  precisam corresponder estritamente ao formato de entrada configurado.
+- Separadores e escapes dentro de texto são codificados pelo mecanismo de
+  escape, mantendo reversível o texto interpretado.
+
+JSONC permite comentários `// até o fim da linha` e `/* em bloco */`. O parser
+ignora marcadores dentro de strings, rejeita blocos sem fechamento, JSON
+inválido e chaves duplicadas. O editor persiste e reabre o texto original do
+rascunho, comentários incluídos. Validação e ensaio recebem o objeto JSON
+resultante; comentários não fazem parte da representação executável. Um
+rascunho inválido pode continuar editável, mas não pode ser validado ou
+ensaiado. A publicação armazena a definição JSON executável canônica.
+
+Exemplos inválidos incluem `{"key":1,"key":2}`, um comentário `/*` sem
+fechamento, um escape `\q`, um componente ausente obrigatório, uma lista de
+classification com quantidade divergente e `parts` que omite ou repete um
+campo. Todos são rejeitados com erro para correção pelo administrador.
+
 Exemplo completo baseado em Recursos Humanos, disponível em [`rh.json`](studio/examples/rh.json):
 
 ```json
@@ -97,7 +171,7 @@ O EDITOR organizacional pode incluir e consultar documentos e usar favorito, mas
 1. No módulo **Documentos**, confirme que a organização ativa e a árvore de pastas correspondem ao ambiente de homologação.
 2. Abra o **SmartFile Studio**. A janela segue a organização visual mostrada nas capturas: árvore à esquerda, JSON no centro e ensaio à direita. Na árvore, selecione a pasta real que receberá o documento.
 3. Selecione **Editar índices da pasta**. Defina os valores próprios e/ou a herança necessária; marque a pasta como destino. Salve a configuração.
-4. Selecione **Novo** na barra superior. Informe o identificador do padrão em **Propriedades** e edite o JSON no painel central. A numeração de linhas e o realce de sintaxe ajudam a revisar a estrutura.
+4. Selecione **Novo** na barra superior. Informe o identificador do padrão em **Propriedades** e edite o JSONC no painel central. A numeração de linhas e o realce de sintaxe ajudam a revisar a estrutura.
 5. Preserve a ordem dos campos: cada segmento do código será convertido pelo tipo correspondente. Confira `allowed_values`, limites, formatos de data, `classification` e regras em `validation`.
 6. No painel **Ensaio (Visualização)**, digite o código completo. Para RH, use `65_RH_4_1024_RESCISAO_01012024_01122026`.
 7. Selecione **Executar ensaio**. Confira os três índices de classificação e a origem de cada um, os quatro metadados extraídos e a pasta de destino.
@@ -136,3 +210,25 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q
 ```
 
 Mudanças no motor devem manter autorização, isolamento organizacional, imutabilidade de publicação e interpretação vinculada à versão publicada. Não execute migrações destrutivas em dados do proprietário. Para obter evidências físicas, siga o roteiro de homologação.
+
+### Ensaio físico no Linux Mint
+
+Em uma cópia de homologação, prepare o ambiente conforme o README e execute os
+testes focados:
+
+```bash
+QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q \
+  tests/test_document_pattern_engine.py \
+  tests/test_document_pattern_service.py \
+  tests/test_studio_service.py \
+  tests/test_document_pattern_ui.py \
+  tests/test_studio_view.py
+```
+
+Abra o aplicativo no desktop Mint com organização e pastas descartáveis. Cole o
+exemplo JSONC, salve, feche e reabra o rascunho; confira que comentários de
+linha e bloco continuam no editor. Valide e ensaie um código válido, depois
+experimente chave duplicada, comentário de bloco não encerrado e componente
+obrigatório ausente. Confirme que o erro aparece no Studio e que o ensaio não
+cria documento nem altera publicação. Não use uma base com dados reais nessa
+verificação física.
