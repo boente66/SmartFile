@@ -10,6 +10,7 @@ from datetime import datetime, date
 from decimal import Decimal
 from operator import eq, ne, lt, le, gt, ge
 from types import MappingProxyType
+from app.services.jsonc import loads_jsonc
 
 MAX_JSON = 65536
 MAX_CODE = 4096
@@ -31,19 +32,6 @@ def _fail(message):
 def _keys(obj, required, optional=()):
     if not isinstance(obj, dict) or not set(required) <= obj.keys() or obj.keys() - set(required) - set(optional):
         _fail("Objeto JSON com propriedades ausentes ou desconhecidas.")
-
-
-def _unique(pairs):
-    obj = {}
-    for key, value in pairs:
-        if key in obj:
-            _fail(f"Propriedade JSON duplicada: {key}")
-        obj[key] = value
-    return obj
-
-
-def _constant(value):
-    _fail(f"Constante JSON inválida: {value}")
 
 
 def _convert(raw, field):
@@ -125,10 +113,59 @@ class DocumentPattern:
         if not isinstance(source, str) or len(source) > MAX_JSON:
             _fail("JSON ausente ou acima do limite.")
         try:
-            obj = json.loads(source, object_pairs_hook=_unique, parse_constant=_constant)
+            obj = loads_jsonc(source)
         except (ValueError, RecursionError) as exc:
-            raise PatternError(f"JSON inválido: {exc}") from exc
-        _keys(obj, ("name", "version", "separator", "fields", "classification"), ("validation", "presentation", "naming"))
+            raise PatternError(str(exc)) from exc
+        self.schema_version = obj.get("schema_version", 1) if isinstance(obj, dict) else None
+        if type(self.schema_version) is not int or self.schema_version not in (1, 2):
+            _fail("schema_version deve ser 1 ou 2.")
+        self._v2_parts = None
+        if self.schema_version == 2:
+            _keys(obj, ("schema_version", "name", "version", "code_definition", "classification", "fields"),
+                  ("validation", "presentation", "naming"))
+            code = obj["code_definition"]
+            _keys(code, ("separator", "escape", "parts"))
+            sep, escape, parts = code["separator"], code["escape"], code["parts"]
+            if (not isinstance(escape, str) or len(escape) != 1 or escape.isalnum()
+                    or escape.isspace() or ord(escape) < 32):
+                _fail("code_definition.escape deve ser um único caractere não alfanumérico e sem espaço.")
+            if (not isinstance(sep, str) or not 1 <= len(sep) <= 8
+                    or any(c.isspace() or c.isalnum() or ord(c) < 32 for c in sep)
+                    or escape in sep):
+                _fail("code_definition.separator deve ter de 1 a 8 caracteres não alfanuméricos, sem espaço e sem o escape.")
+            if not isinstance(parts, list) or not 1 <= len(parts) <= MAX_FIELDS or parts.count("classification") != 1:
+                _fail("code_definition.parts deve conter classification uma única vez e respeitar o limite de componentes.")
+            if any(not isinstance(part, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}|classification", part)
+                   for part in parts) or len(set(parts)) != len(parts):
+                _fail("code_definition.parts contém componentes inválidos ou repetidos.")
+            raw_fields = obj["fields"]
+            if not isinstance(raw_fields, list) or not 1 <= len(raw_fields) <= MAX_FIELDS:
+                _fail("Quantidade de campos inválida.")
+            fields_v2 = []
+            for field in raw_fields:
+                if not isinstance(field, dict) or "key" not in field:
+                    _fail("Cada campo v2 deve declarar key.")
+                fields_v2.append({"name": field["key"], **{k: v for k, v in field.items() if k != "key"}})
+            classification = obj["classification"]
+            if (not isinstance(classification, list) or not classification
+                    or len(classification) > MAX_FIELDS
+                    or any(not isinstance(key, str) for key in classification)
+                    or len(set(classification)) != len(classification)):
+                _fail("classification deve listar chaves únicas de índices sem limite artificial de profundidade.")
+            field_names = {field.get("name") for field in fields_v2 if isinstance(field, dict)}
+            metadata_names = field_names - set(classification)
+            if set(classification) - field_names or set(parts) - {"classification"} != metadata_names:
+                _fail("code_definition.parts deve conter cada campo de metadados uma vez; classification agrupa os índices hierárquicos.")
+            obj = {"name": obj["name"], "version": obj["version"], "separator": sep,
+                   "escape": escape, "parts": parts, "fields": fields_v2,
+                   "classification": classification,
+                   **{key: obj[key] for key in ("validation", "presentation", "naming") if key in obj}}
+            self._v2_parts = tuple(parts)
+        elif self.schema_version != 1:
+            _fail("schema_version deve ser 1 ou 2.")
+        else:
+            _keys(obj, ("name", "version", "separator", "fields", "classification"),
+                  ("schema_version", "validation", "presentation", "naming"))
         if not isinstance(obj["name"], str) or not obj["name"].strip() or len(obj["name"]) > 100:
             _fail("Nome do padrão inválido.")
         if type(obj["version"]) is not int or not 1 <= obj["version"] <= 2147483647:
@@ -151,7 +188,7 @@ class DocumentPattern:
             if kind == "date":
                 if not isinstance(f.get("format"), str) or f["format"] not in FORMATS:
                     _fail(f"{name}: formato de data não suportado.")
-                if sep in f["format"]:
+                if self.schema_version != 2 and sep in f["format"]:
                     _fail(f"{name}: separador conflita com o formato da data.")
             elif "format" in f:
                 _fail(f"{name}: format só é permitido em datas.")
@@ -171,7 +208,7 @@ class DocumentPattern:
                     _fail(f"{name}: lista de valores inválida.")
                 c["allowed_values"] = frozenset(_literal(v, f) for v in values)
                 for v in values:
-                    if isinstance(v, str) and sep in v:
+                    if self.schema_version != 2 and isinstance(v, str) and sep in v:
                         _fail(f"{name}: valor permitido contém o separador.")
                 if any(("min" in c and v < c["min"]) or ("max" in c and v > c["max"]) for v in c["allowed_values"]):
                     _fail(f"{name}: valor permitido fora dos limites.")
@@ -253,6 +290,7 @@ class DocumentPattern:
                 or set(order) != set(definitions) or len(set(order)) != len(order)):
             _fail("A ordem de apresentação precisa listar cada campo uma única vez.")
         self.name, self.version, self.separator = obj["name"], obj["version"], sep
+        self.escape = obj.get("escape")
         self.fields = MappingProxyType(definitions)
         self.classification = tuple(keys)
         self._constraints = constraints
@@ -293,11 +331,41 @@ class DocumentPattern:
     def parse(self, code):
         if not isinstance(code, str) or len(code) > MAX_CODE or any(ord(c) < 32 for c in code):
             _fail("Código documental inválido ou acima do limite.")
-        parts = code.split(self.separator)
-        if len(parts) != len(self.fields):
-            _fail("Quantidade de segmentos incompatível; o separador não pode ocorrer dentro dos valores.")
+        if self._v2_parts is None:
+            parts = code.split(self.separator)
+            if len(parts) != len(self.fields):
+                _fail("Quantidade de segmentos incompatível; o separador não pode ocorrer dentro dos valores.")
+            values_by_name = dict(zip(self.fields, parts))
+        else:
+            parts = self._split_escaped(code)
+            if len(parts) != len(self._v2_parts):
+                _fail("Quantidade de componentes incompatível com code_definition.parts.")
+            values_by_name = {}
+            for token, encoded in zip(self._v2_parts, parts):
+                if token != "classification" and encoded == self.escape + "e":
+                    if self.fields[token].get("required", True):
+                        _fail(f"{token}: campo obrigatório não pode usar o marcador de ausência.")
+                    values_by_name[token] = ""
+                    continue
+                raw = self._decode_component(encoded)
+                if token == "classification":
+                    try:
+                        class_raw = json.loads(raw)
+                    except (ValueError, TypeError) as exc:
+                        raise PatternError("Componente classification deve ser um array JSON de valores textuais.") from exc
+                    if (not isinstance(class_raw, list) or len(class_raw) != len(self.classification)
+                            or any(not isinstance(value, str) for value in class_raw)):
+                        _fail("Componente classification deve conter exatamente os índices declarados.")
+                    values_by_name.update(zip(self.classification, class_raw))
+                else:
+                    if raw == "" and not self.fields[token].get("required", True):
+                        _fail(f"{token}: componente vazio é ambíguo; use o marcador \\e para ausência.")
+                    values_by_name[token] = raw
+            if set(values_by_name) != set(self.fields):
+                _fail("code_definition.parts não produziu todos os campos declarados.")
         result = {}
-        for (name, field), raw in zip(self.fields.items(), parts):
+        for name, field in self.fields.items():
+            raw = values_by_name[name]
             value = _convert(raw, field)
             self._check(name, value)
             result[name] = value
@@ -306,6 +374,71 @@ class DocumentPattern:
             if left is None or right is None or not OPS[rule["operator"]](left, right):
                 _fail(rule.get("message") or "Condição de validação não satisfeita.")
         return result
+
+    def _split_escaped(self, code):
+        """Split components while accepting only escaped separator/escape data."""
+        result, current, i = [], [], 0
+        while i < len(code):
+            if code.startswith(self.separator, i):
+                result.append("".join(current)); current = []; i += len(self.separator)
+                continue
+            char = code[i]
+            if char == self.escape:
+                if code.startswith(self.separator, i + 1):
+                    current.extend((self.escape, self.separator)); i += 1 + len(self.separator)
+                    continue
+                if i + 1 < len(code) and code[i + 1] in (self.escape, "e"):
+                    current.extend((self.escape, code[i + 1])); i += 2
+                    continue
+                _fail("Escape inválido: use o escape antes do separador ou do próprio escape.")
+            current.append(char); i += 1
+        result.append("".join(current))
+        return result
+
+    def _decode_component(self, encoded):
+        result, i = [], 0
+        while i < len(encoded):
+            if encoded[i] != self.escape:
+                result.append(encoded[i]); i += 1
+            elif encoded.startswith(self.separator, i + 1):
+                result.append(self.separator); i += 1 + len(self.separator)
+            elif i + 1 < len(encoded) and encoded[i + 1] == self.escape:
+                result.append(self.escape); i += 2
+            elif i + 1 < len(encoded) and encoded[i + 1] == "e":
+                _fail("O marcador \\e só pode representar um componente opcional ausente.")
+            else:
+                _fail("Escape inválido: use o escape antes do separador ou do próprio escape.")
+        return "".join(result)
+
+    def encode(self, values):
+        """Build a v2 code from already typed values without losing string text."""
+        if self._v2_parts is None:
+            _fail("Codificação explícita está disponível apenas para schema_version 2.")
+        output = []
+        for part in self._v2_parts:
+            if part == "classification":
+                raw = json.dumps([str(values[key]) for key in self.classification],
+                                 ensure_ascii=False, separators=(",", ":"))
+            else:
+                value = values.get(part)
+                if value is None:
+                    raw = ""
+                elif value == "":
+                    _fail(f"{part}: string vazia não é codificável; use None para campo opcional ausente.")
+                elif self.fields[part]["type"] == "bool" and type(value) is bool:
+                    raw = "true" if value else "false"
+                elif self.fields[part]["type"] == "date" and isinstance(value, date):
+                    raw = value.strftime(FORMATS[self.fields[part]["format"]][0])
+                else:
+                    raw = value.isoformat() if hasattr(value, "isoformat") else str(value)
+            raw = raw.replace(self.escape, self.escape + self.escape)
+            raw = raw.replace(self.separator, self.escape + self.separator)
+            if raw == "" and not self.fields[part].get("required", True):
+                raw = self.escape + "e"
+            output.append(raw)
+        code = self.separator.join(output)
+        self.parse(code)
+        return code
 
     def resolve_declared_indexes(self, values, specifications=None):
         """Resolve definition-level field indexes through this canonical engine.
@@ -387,7 +520,7 @@ class DocumentPattern:
             for name, raw in folder.indexes.items():
                 if name not in self.classification:
                     _fail(f"Índice de pasta não declarado: {name}")
-                if isinstance(raw, str) and self.separator in raw:
+                if self.schema_version != 2 and isinstance(raw, str) and self.separator in raw:
                     _fail(f"{name}: índice contém o separador.")
                 value = _literal(raw, self.fields[name])
                 self._check(name, value)
