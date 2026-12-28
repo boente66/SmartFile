@@ -9,7 +9,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from app.services.audit_service import AuditService
-from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError
+from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError, MAX_JSON
+from app.services.jsonc import loads_jsonc
 
 
 class DocumentPatternService:
@@ -26,15 +27,28 @@ class DocumentPatternService:
         return datetime.now(timezone.utc).isoformat()
 
     @staticmethod
+    def _definition_object(definition):
+        if isinstance(definition, str):
+            if len(definition) > MAX_JSON:
+                raise ValueError("Texto da definição acima do limite de 65536 caracteres.")
+            parsed = loads_jsonc(definition)
+            if not isinstance(parsed, dict):
+                raise ValueError("A definição do padrão deve ser um objeto JSON.")
+            return parsed
+        if isinstance(definition, dict):
+            return definition
+        raise ValueError("A definição do padrão deve ser texto JSONC ou objeto JSON.")
+
+    @staticmethod
     def _engine_definition(definition, pattern_key, version=1):
         """Adapt published beta.10 JSON to the original, canonical engine.
 
         The persisted JSON is deliberately left untouched for immutable history
         and rollback. Only interpretation uses this in-memory adapter.
         """
-        if not isinstance(definition, dict):
-            raise ValueError("A definição do padrão deve ser um objeto JSON.")
-        if {"name", "version", "separator", "fields", "classification"} <= definition.keys():
+        definition = DocumentPatternService._definition_object(definition)
+        if (definition.get("schema_version") == 2
+                or {"name", "version", "separator", "fields", "classification"} <= definition.keys()):
             source = definition
         else:
             fields = definition.get("fields")
@@ -105,9 +119,9 @@ class DocumentPatternService:
 
     @staticmethod
     def _uses_original_contract(definition):
-        return isinstance(definition, dict) and {
+        return isinstance(definition, dict) and (definition.get("schema_version") == 2 or {
             "name", "version", "separator", "fields", "classification"
-        } <= definition.keys()
+        } <= definition.keys())
 
     def _binding_snapshot(self, organization_id, pattern, bindings):
         """Validate editor bindings against real organization folders and freeze them."""
@@ -176,6 +190,10 @@ class DocumentPatternService:
 
     @classmethod
     def validate_definition(cls, definition):
+        definition = cls._definition_object(definition)
+        if definition.get("schema_version") == 2:
+            DocumentPattern(json.dumps(definition, ensure_ascii=False, allow_nan=False))
+            return definition["fields"]
         if not isinstance(definition, dict):
             raise ValueError("A definição do padrão deve ser um objeto JSON.")
         if cls._uses_original_contract(definition):
@@ -247,6 +265,7 @@ class DocumentPatternService:
     def publish(self, organization_id: int, pattern_key: str, definition: dict,
                 *, bindings: dict | None = None):
         user_id = self._authorize(organization_id, publish=True)
+        definition = self._definition_object(definition)
         if not isinstance(pattern_key, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", pattern_key):
             raise ValueError("Identificador de padrão inválido.")
         fields = self.validate_definition(definition)
@@ -366,7 +385,8 @@ class DocumentPatternService:
         if row is None:
             raise ValueError("Rascunho não encontrado nesta organização.")
         result = dict(row)
-        result["definition"] = json.loads(result.pop("pattern_json"))
+        result["pattern_source"] = result["pattern_json"]
+        result["definition"] = loads_jsonc(result.pop("pattern_json"))
         result["bindings"] = json.loads(result.pop("bindings_json"))
         return result
 
@@ -376,11 +396,18 @@ class DocumentPatternService:
         user_id = self._authorize(organization_id, publish=True)
         if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_. -]{0,79}", name.strip()):
             raise ValueError("Informe um nome de rascunho válido (até 80 caracteres).")
-        if not isinstance(definition, dict):
-            raise ValueError("O rascunho deve conter um objeto JSON.")
+        if isinstance(definition, str):
+            self._definition_object(definition)
+            source_to_store = definition
+        elif isinstance(definition, dict):
+            source_to_store = json.dumps(definition, ensure_ascii=False, separators=(",", ":"))
+        else:
+            raise ValueError("O rascunho deve conter texto JSONC ou objeto JSON.")
+        if len(source_to_store) > MAX_JSON:
+            raise ValueError("Texto da definição acima do limite de 65536 caracteres.")
         if bindings is not None and not isinstance(bindings, dict):
             raise ValueError("Os vínculos do rascunho são inválidos.")
-        canonical = json.dumps(definition, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        canonical = source_to_store
         binding_json = json.dumps(bindings or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         now = self._now()
         try:
@@ -416,6 +443,7 @@ class DocumentPatternService:
     def validate_draft(self, organization_id: int, pattern_key: str, definition: dict,
                        bindings: dict | None = None):
         self._authorize(organization_id, publish=True)
+        definition = self._definition_object(definition)
         fields = self.validate_definition(definition)
         if not isinstance(pattern_key, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", pattern_key):
             raise ValueError("Identificador de padrão inválido.")
@@ -443,6 +471,7 @@ class DocumentPatternService:
     def preview_draft(self, organization_id: int, pattern_key: str, definition: dict,
                       code: str, bindings: dict | None = None):
         self._authorize(organization_id, publish=True)
+        definition = self._definition_object(definition)
         self.validate_definition(definition)
         if not isinstance(code, str) or not code or len(code) > 500:
             raise ValueError("Informe um código documental válido.")

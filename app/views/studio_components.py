@@ -49,6 +49,12 @@ class JsonHighlighter(QSyntaxHighlighter):
         self._add_rule(r'\b(?:true|false|null)\b', tokens["syntax_literal"], bold=True)
         self._add_rule(r'"(?:\\.|[^"\\])*"', tokens["syntax_string"])
         self._add_rule(r'"(?:\\.|[^"\\])*"(?=\s*:)', tokens["syntax_key"], bold=True)
+        comment_style = QTextCharFormat()
+        comment_style.setForeground(QColor(tokens["muted"]))
+        self.rules.extend([
+            (QRegularExpression(r'//[^\n]*'), comment_style),
+            (QRegularExpression(r'/\*.*?\*/'), comment_style),
+        ])
 
     def _add_rule(self, pattern, color, *, bold=False):
         style = QTextCharFormat()

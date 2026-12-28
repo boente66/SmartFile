@@ -219,3 +219,56 @@ def test_original_contract_publishes_and_routes_with_frozen_folder_bindings(stud
     stored = db.fetch_one(
         "SELECT bindings_json FROM document_pattern_bindings WHERE pattern_id=?", (published["id"],))
     assert json.loads(stored["bindings_json"])
+
+
+def test_jsonc_draft_preserves_editor_source_after_reopen(studio):
+    service, _, org, _ = studio
+    source = '''{
+      // Keep administrator notes in the editable draft.
+      "schema_version": 2,
+      "name": "Comentado", "version": 1,
+      "code_definition": {"separator":"_", "escape":"\\\\", "parts":["classification","code"]},
+      "classification": ["area"],
+      "fields": [
+        {"key":"area", "type":"string"}, /* classification value */
+        {"key":"code", "type":"string"}
+      ]
+    }'''
+    saved = service.save_draft(org, "commented", source)
+    loaded = service.get_draft(org, saved["id"])
+    assert loaded["pattern_source"] == source
+    assert loaded["definition"]["schema_version"] == 2
+
+
+def test_v2_publishes_and_interprets_arbitrary_classification_depth(studio):
+    service, db, org, _ = studio
+    definition = {
+        "schema_version": 2, "name": "General", "version": 1,
+        "code_definition": {"separator":"_", "escape":"\\", "parts":["classification","identifier"]},
+        "classification": ["region", "organization", "department", "kind"],
+        "fields": [
+            {"key":"region", "type":"string"}, {"key":"organization", "type":"string"},
+            {"key":"department", "type":"string"}, {"key":"kind", "type":"string"},
+            {"key":"identifier", "type":"string"},
+        ],
+    }
+    def folder(name, parent=None):
+        return db.connect().execute(
+            "INSERT INTO folders(organization_id,parent_id,name,created_at,updated_at,status) VALUES(?,?,?,?,?,'ACTIVE')",
+            (org,parent,name,"now","now")).lastrowid
+    region = folder("Região")
+    organization = folder("Organização", region)
+    department = folder("Departamento", organization)
+    destination = folder("Destino", department)
+    bindings = {
+        str(region): {"indexes":{"region":"N"},"destination":False,"inherit":True},
+        str(organization): {"indexes":{"organization":"RH"},"destination":False,"inherit":True},
+        str(department): {"indexes":{"department":"People"},"destination":False,"inherit":True},
+        str(destination): {"indexes":{"kind":"Personnel"},"destination":True,"inherit":True},
+    }
+    published = service.publish(org,"general.v2",definition,bindings=bindings)
+    code = '["N","RH","People","Personnel"]_001024'
+    result = service.interpret(org,code)
+    assert result["pattern_id"] == published["id"]
+    assert result["folder_id"] == destination
+    assert result["metadata"] == {"identifier":"001024"}

@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 
 from app.ui.icon_provider import IconProvider
 from app.views.studio_components import BindingDialog, EMPTY_BINDING, JsonEditor
+from app.services.jsonc import loads_jsonc
 
 
 class DocumentStudioDialog(QDialog):
@@ -25,7 +26,7 @@ class DocumentStudioDialog(QDialog):
             "title": "SmartFile Studio", "subtitle": "Administração de padrões documentais — criação, ensaio, validação e publicação",
             "drafts": "Rascunhos e ensaios", "published": "Padrões publicados", "history": "Histórico e auditoria",
             "organization": "Organização", "folders": "Pastas da organização", "draft_list": "Rascunhos",
-            "name": "Identificador do padrão", "json": "Padrão (JSON)", "preview": "Visualização",
+            "name": "Identificador do padrão", "json": "Padrão (JSONC)", "preview": "Visualização",
             "test": "Ensaio do padrão", "code": "Código documental", "run": "Executar ensaio",
             "save": "Salvar rascunho", "validate": "Validar", "publish_action": "Publicar padrão",
             "new": "Novo rascunho", "destination": "Destino", "unbound": "Clique com o botão esquerdo em uma pasta para vinculá-la",
@@ -51,7 +52,7 @@ class DocumentStudioDialog(QDialog):
             "title": "SmartFile Studio", "subtitle": "Document pattern administration — creation, dry run, validation and publishing",
             "drafts": "Drafts and tests", "published": "Published patterns", "history": "History and audit",
             "organization": "Organization", "folders": "Organization folders", "draft_list": "Drafts",
-            "name": "Pattern identifier", "json": "Pattern (JSON)", "preview": "Preview",
+            "name": "Pattern identifier", "json": "Pattern (JSONC)", "preview": "Preview",
             "test": "Pattern dry run", "code": "Document code", "run": "Run test",
             "save": "Save draft", "validate": "Validate", "publish_action": "Publish pattern",
             "new": "New draft", "destination": "Destination", "unbound": "Left-click a folder to bind it",
@@ -77,7 +78,7 @@ class DocumentStudioDialog(QDialog):
             "title": "SmartFile Studio", "subtitle": "Administración de patrones documentales — creación, ensayo, validación y publicación",
             "drafts": "Borradores y pruebas", "published": "Patrones publicados", "history": "Historial y auditoría",
             "organization": "Organización", "folders": "Carpetas de la organización", "draft_list": "Borradores",
-            "name": "Identificador del patrón", "json": "Patrón (JSON)", "preview": "Vista previa",
+            "name": "Identificador del patrón", "json": "Patrón (JSONC)", "preview": "Vista previa",
             "test": "Prueba del patrón", "code": "Código documental", "run": "Ejecutar prueba",
             "save": "Guardar borrador", "validate": "Validar", "publish_action": "Publicar patrón",
             "new": "Nuevo borrador", "destination": "Destino", "unbound": "Haz clic izquierdo en una carpeta para vincularla",
@@ -234,7 +235,7 @@ class DocumentStudioDialog(QDialog):
         preview_layout.addWidget(self.destination_label)
         self.editor_tabs.addTab(preview_page, self._t("preview"))
         center_layout.addWidget(self.editor_tabs, 1)
-        self.editor_status = QLabel("JSON  ·  UTF-8  ·  SmartFile Studio")
+        self.editor_status = QLabel("JSONC editável · a execução usa a representação JSON validada")
         self.editor_status.setObjectName("studioEditorStatus")
         center_layout.addWidget(self.editor_status)
         columns.addWidget(center)
@@ -371,7 +372,7 @@ class DocumentStudioDialog(QDialog):
         self._invalidate_validation()
         self.draft_id = self.draft_revision = None
         self._new_draft()
-        self.editor_file_tab.setText("◇  untitled.json")
+        self.editor_file_tab.setText("◇  untitled.jsonc")
         self._populate_tree()
         self._refresh_published()
         self._refresh_history()
@@ -511,8 +512,9 @@ class DocumentStudioDialog(QDialog):
             self.bindings = draft.get("bindings", {})
             self.selected_folder_id = None
             self.pattern_key.setText(draft["name"])
-            self.editor_file_tab.setText(f"◇  {draft['name']}.json")
-            self.definition.setPlainText(json.dumps(draft["definition"], ensure_ascii=False, indent=2))
+            self.editor_file_tab.setText(f"◇  {draft['name']}.jsonc")
+            self.definition.setPlainText(draft.get("pattern_source") or json.dumps(
+                draft["definition"], ensure_ascii=False, indent=2))
             folder_id = draft["definition"].get("folder_id")
             if folder_id in self.folder_names:
                 self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
@@ -528,13 +530,14 @@ class DocumentStudioDialog(QDialog):
         except Exception as exc:
             self._set_status(str(exc), error=True)
 
-    def _definition_from_editor(self, allow_invalid=False):
+    def _definition_from_editor(self):
         try:
-            value = json.loads(self.definition.toPlainText())
-        except json.JSONDecodeError as exc:
-            if allow_invalid:
-                raise ValueError(self._t("json_error", error=exc.msg)) from exc
-            raise ValueError(self._t("json_error", error=exc.msg)) from exc
+            value = loads_jsonc(self.definition.toPlainText())
+        except ValueError as exc:
+            message = str(exc)
+            if message.startswith("JSON inválido: "):
+                message = message.removeprefix("JSON inválido: ")
+            raise ValueError(self._t("json_error", error=message)) from exc
         if not isinstance(value, dict):
             raise ValueError(self._t("json_error", error="root must be an object"))
         return value
@@ -557,13 +560,14 @@ class DocumentStudioDialog(QDialog):
 
     def _save_draft(self):
         try:
-            definition = self._definition_from_editor()
+            self._definition_from_editor()
+            source = self.definition.toPlainText()
             result = self.pattern_service.save_draft(
-                self.organization_id, self.pattern_key.text().strip(), definition,
+                self.organization_id, self.pattern_key.text().strip(), source,
                 self.bindings, draft_id=self.draft_id,
                 expected_revision=self.draft_revision)
             self.draft_id, self.draft_revision = result["id"], result["revision"]
-            self.editor_file_tab.setText(f"◇  {self.pattern_key.text().strip()}.json")
+            self.editor_file_tab.setText(f"◇  {self.pattern_key.text().strip()}.jsonc")
             self._populate_tree(); self._set_status(self._t("saved", revision=result["revision"]))
         except Exception as exc:
             self._set_status(str(exc), error=True)
@@ -575,6 +579,7 @@ class DocumentStudioDialog(QDialog):
             result = self.pattern_service.validate_draft(
                 self.organization_id, self.pattern_key.text().strip(), definition, self.bindings)
             self._validated_signature = self._current_signature(definition)
+            self.editor_status.setText("JSONC válido · execução preparada a partir do objeto JSON validado")
             self.publish_button.setEnabled(True)
             if result.get("folder_id") is None:
                 self._set_status(self._t("validated_destinations", count=result["destinations"]))
@@ -628,8 +633,9 @@ class DocumentStudioDialog(QDialog):
 
     def _publish(self):
         try:
-            definition = self._definition_from_editor()
-            if self._validated_signature != self._current_signature(definition):
+            definition = self.definition.toPlainText()
+            parsed_definition = self._definition_from_editor()
+            if self._validated_signature != self._current_signature(parsed_definition):
                 raise ValueError(self._t("validate_before_publish"))
             confirmation = QMessageBox.question(
                 self, self._t("title"), self._t("confirm_publish"),
@@ -715,6 +721,8 @@ class DocumentStudioDialog(QDialog):
 
     def _invalidate_validation(self, *_):
         self._validated_signature = None
+        if hasattr(self, "editor_status"):
+            self.editor_status.setText("JSONC editável · valide para preparar a representação executável")
         if hasattr(self, "publish_button"):
             self.publish_button.setEnabled(False)
 
