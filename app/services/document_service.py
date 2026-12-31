@@ -203,6 +203,7 @@ class DocumentService:
         cancelled=None,
         public_uuid=None,
         classification: dict | None = None,
+        validate_before_commit=None,
     ) -> DocumentModel:
         organization_id = organization_id or self.active_organization_id
         self._require("document.import", organization_id)
@@ -241,6 +242,8 @@ class DocumentService:
             stored = (self.storage_service.store(path, checksum) if cancelled is None
                       else self.storage_service.store(path, checksum, cancelled=cancelled))
             with self.database.transaction():
+                if validate_before_commit is not None:
+                    validate_before_commit()
                 document_name = " ".join((title or path.name).split()) or path.name
                 if (len(document_name) > 240 or document_name in {".", ".."}
                         or "/" in document_name or "\\" in document_name

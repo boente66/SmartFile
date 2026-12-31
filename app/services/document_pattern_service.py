@@ -9,8 +9,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from app.services.audit_service import AuditService
-from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError, MAX_JSON
-from app.services.jsonc import loads_jsonc
+from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError, MAX_JSON, MAX_CODE
+from app.utils.jsonc import loads_jsonc
 
 
 class DocumentPatternService:
@@ -169,6 +169,8 @@ class DocumentPatternService:
         return [FolderBinding(**item) for item in json.loads(row["bindings_json"])]
 
     def _authorize(self, organization_id: int, *, publish=False):
+        if type(organization_id) is not int or organization_id <= 0:
+            raise PermissionError("Organização inválida.")
         row = self.database.fetch_one("SELECT status FROM organizations WHERE id=?", (organization_id,))
         if not row or row["status"] != "ACTIVE":
             raise PermissionError("Organização indisponível.")
@@ -191,6 +193,10 @@ class DocumentPatternService:
     @classmethod
     def validate_definition(cls, definition):
         definition = cls._definition_object(definition)
+        if "schema_version" in definition and (
+                type(definition["schema_version"]) is not int
+                or definition["schema_version"] not in (1, 2)):
+            raise ValueError("schema_version não suportado; use 1 ou 2.")
         if definition.get("schema_version") == 2:
             DocumentPattern(json.dumps(definition, ensure_ascii=False, allow_nan=False))
             return definition["fields"]
@@ -251,16 +257,76 @@ class DocumentPatternService:
         if len(left) != len(right):
             return False
         for a, b in zip(left, right):
-            if a["type"] == b["type"] == "enum":
-                if not set(map(str, a["values"])) & set(map(str, b["values"])):
-                    return False
-            elif a["type"] == "enum" and b["type"] == "integer":
-                if any(not str(v).isdigit() for v in a["values"]): return False
-            elif b["type"] == "enum" and a["type"] == "integer":
-                if any(not str(v).isdigit() for v in b["values"]): return False
-            elif {a["type"], b["type"]} == {"date", "integer"}:
+            if not DocumentPatternService._components_overlap(a, b):
                 return False
         return True
+
+    @staticmethod
+    def _wire_type(field):
+        kind = field.get("type")
+        return {"text": "string", "integer": "int", "enum": "string"}.get(kind, kind)
+
+    @classmethod
+    def _components_overlap(cls, left, right):
+        lt, rt = cls._wire_type(left), cls._wire_type(right)
+        lv = left.get("allowed_values", left.get("values"))
+        rv = right.get("allowed_values", right.get("values"))
+        if lt == "classification" or rt == "classification":
+            if lt == rt == "classification":
+                lfields, rfields = left["fields"], right["fields"]
+                return len(lfields) == len(rfields) and all(
+                    cls._components_overlap(a, b) for a, b in zip(lfields, rfields))
+            other, values = (right, lv) if lt == "classification" else (left, rv)
+            if cls._wire_type(other) != "string":
+                return False
+            if values is None:
+                return True
+            return any(isinstance(value, str) and value.startswith("[") and value.endswith("]")
+                       for value in values)
+        if lv is not None and rv is not None:
+            return bool(set(map(str, lv)) & set(map(str, rv)))
+        if lv is not None or rv is not None:
+            values, other_type = (lv, rt) if lv is not None else (rv, lt)
+            if other_type == "string":
+                return bool(values)
+            if other_type == "bool":
+                return any(str(value) in {"true", "false"} for value in values)
+            if other_type == "int":
+                return any(re.fullmatch(r"[+-]?[0-9]{1,64}", str(value)) for value in values)
+            if other_type == "decimal":
+                return any(re.fullmatch(r"[+-]?[0-9]{1,64}(?:\.[0-9]{1,64})?", str(value))
+                           for value in values)
+            if other_type == "date":
+                return any(isinstance(value, str) for value in values)
+            return False
+        if "string" in (lt, rt):
+            return True
+        if lt == rt:
+            return True
+        if {lt, rt} == {"int", "decimal"}:
+            return True
+        if {lt, rt} == {"int", "date"}:
+            date_field = left if lt == "date" else right
+            return date_field.get("format", "ddMMyyyy") in {"ddMMyyyy", "yyyyMMdd"}
+        if {lt, rt} == {"decimal", "date"}:
+            date_field = left if lt == "date" else right
+            return date_field.get("format", "ddMMyyyy") in {"ddMMyyyy", "yyyyMMdd"}
+        return False
+
+    @classmethod
+    def _definition_parts(cls, definition):
+        if definition.get("schema_version") == 2:
+            fields = {field["key"]: field for field in definition["fields"]}
+            return [({"type": "classification", "fields": [fields[key] for key in definition["classification"]]}
+                     if part == "classification" else fields[part])
+                    for part in definition["code_definition"]["parts"]]
+        if cls._uses_original_contract(definition):
+            return definition["fields"]
+        return definition["fields"]
+
+    @classmethod
+    def _definitions_may_overlap(cls, left, right):
+        return cls._may_overlap(cls._definition_parts(left), cls._definition_parts(right))
 
     def publish(self, organization_id: int, pattern_key: str, definition: dict,
                 *, bindings: dict | None = None):
@@ -286,7 +352,8 @@ class DocumentPatternService:
             active = conn.execute("SELECT id,pattern_key,definition_json FROM document_patterns WHERE organization_id=? AND status='ACTIVE'", (organization_id,)).fetchall()
             for row in active:
                 existing = json.loads(row["definition_json"])
-                if row["pattern_key"] != pattern_key and self._may_overlap(fields, existing["fields"]):
+                if (row["pattern_key"] != pattern_key
+                        and self._definitions_may_overlap(definition, existing)):
                     raise ValueError(f"Conflito detectado com outro padrão ativo ({row['pattern_key']}).")
             version = conn.execute("SELECT COALESCE(MAX(version),0)+1 FROM document_patterns WHERE organization_id=? AND pattern_key=?", (organization_id, pattern_key)).fetchone()[0]
             conn.execute("UPDATE document_patterns SET status='INACTIVE' WHERE organization_id=? AND pattern_key=? AND status='ACTIVE'", (organization_id, pattern_key))
@@ -380,13 +447,15 @@ class DocumentPatternService:
     def get_draft(self, organization_id: int, draft_id: int):
         self._authorize(organization_id, publish=True)
         row = self.database.fetch_one(
-            "SELECT id,name,pattern_json,bindings_json,revision,updated_at,updated_by_user_id "
+            "SELECT id,name,pattern_json,pattern_source,bindings_json,revision,updated_at,updated_by_user_id "
             "FROM studio_drafts WHERE id=? AND organization_id=?", (draft_id, organization_id))
         if row is None:
             raise ValueError("Rascunho não encontrado nesta organização.")
         result = dict(row)
-        result["pattern_source"] = result["pattern_json"]
-        result["definition"] = loads_jsonc(result.pop("pattern_json"))
+        source = result.get("pattern_source") or result["pattern_json"]
+        result["pattern_source"] = source
+        result["definition"] = loads_jsonc(source)
+        result.pop("pattern_json", None)
         result["bindings"] = json.loads(result.pop("bindings_json"))
         return result
 
@@ -400,22 +469,29 @@ class DocumentPatternService:
             self._definition_object(definition)
             source_to_store = definition
         elif isinstance(definition, dict):
-            source_to_store = json.dumps(definition, ensure_ascii=False, separators=(",", ":"))
+            try:
+                source_to_store = json.dumps(definition, ensure_ascii=False, separators=(",", ":"),
+                                             allow_nan=False)
+            except (ValueError, TypeError, RecursionError) as exc:
+                raise ValueError("O rascunho contém valores JSON inválidos.") from exc
         else:
             raise ValueError("O rascunho deve conter texto JSONC ou objeto JSON.")
         if len(source_to_store) > MAX_JSON:
             raise ValueError("Texto da definição acima do limite de 65536 caracteres.")
         if bindings is not None and not isinstance(bindings, dict):
             raise ValueError("Os vínculos do rascunho são inválidos.")
-        canonical = source_to_store
+        source = source_to_store
+        definition_value = self._definition_object(source_to_store)
+        canonical = json.dumps(definition_value, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False)
         binding_json = json.dumps(bindings or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         now = self._now()
         try:
             with self.database.transaction() as conn:
                 if draft_id is None:
                     cursor = conn.execute(
-                        "INSERT INTO studio_drafts(organization_id,name,pattern_json,bindings_json,revision,updated_at,updated_by_user_id) "
-                        "VALUES (?,?,?,?,1,?,?)", (organization_id, name.strip(), canonical, binding_json, now, user_id))
+                        "INSERT INTO studio_drafts(organization_id,name,pattern_json,pattern_source,bindings_json,revision,updated_at,updated_by_user_id) "
+                        "VALUES (?,?,?,?,?,1,?,?)", (organization_id, name.strip(), canonical, source, binding_json, now, user_id))
                     draft_id = cursor.lastrowid
                     revision = 1
                 else:
@@ -428,9 +504,9 @@ class DocumentPatternService:
                         raise RuntimeError("Este rascunho foi alterado em outra sessão. Recarregue antes de salvar.")
                     revision = row["revision"] + 1
                     conn.execute(
-                        "UPDATE studio_drafts SET name=?,pattern_json=?,bindings_json=?,revision=?,updated_at=?,updated_by_user_id=? "
+                        "UPDATE studio_drafts SET name=?,pattern_json=?,pattern_source=?,bindings_json=?,revision=?,updated_at=?,updated_by_user_id=? "
                         "WHERE id=? AND organization_id=?",
-                        (name.strip(), canonical, binding_json, revision, now, user_id, draft_id, organization_id))
+                        (name.strip(), canonical, source, binding_json, revision, now, user_id, draft_id, organization_id))
                 self.audit.record("DOCUMENT_PATTERN_DRAFT_SAVED", organization_id=organization_id,
                                   user_id=user_id, target_type="studio_draft", target_id=draft_id,
                                   details={"name": name.strip(), "revision": revision})
@@ -463,7 +539,8 @@ class DocumentPatternService:
             "SELECT pattern_key,definition_json FROM document_patterns WHERE organization_id=? AND status='ACTIVE'",
             (organization_id,))
         for row in active:
-            if row["pattern_key"] != pattern_key and self._may_overlap(fields, json.loads(row["definition_json"])["fields"]):
+            if (row["pattern_key"] != pattern_key
+                    and self._definitions_may_overlap(definition, json.loads(row["definition_json"]))):
                 raise ValueError(f"Conflito detectado com outro padrão ativo ({row['pattern_key']}).")
         return {"folder_id": folder["id"], "folder_name": folder["name"],
                 "fields": len(fields), "conflicts": 0}
@@ -473,7 +550,7 @@ class DocumentPatternService:
         self._authorize(organization_id, publish=True)
         definition = self._definition_object(definition)
         self.validate_definition(definition)
-        if not isinstance(code, str) or not code or len(code) > 500:
+        if not isinstance(code, str) or not code or len(code) > MAX_CODE:
             raise ValueError("Informe um código documental válido.")
         fields = definition["fields"]
         engine = self._engine_definition(definition, pattern_key)
@@ -528,7 +605,7 @@ class DocumentPatternService:
         self._authorize(organization_id)
         if self.context is not None:
             self.context.require_organization_permission(organization_id, "document.import")
-        if not isinstance(code, str) or not code or len(code) > 500:
+        if not isinstance(code, str) or not code or len(code) > MAX_CODE:
             raise ValueError("Informe um código documental válido.")
         rows = self.database.fetch_all("SELECT id,pattern_key,version,definition_json FROM document_patterns WHERE organization_id=? AND status='ACTIVE'", (organization_id,))
         matches = []
@@ -621,12 +698,26 @@ class DocumentPatternService:
                 title = title.replace("{" + key + "}", str(value))
         if title is None:
             title = next((str(interpretation["metadata"][f.get("key", f.get("name"))])
-                          for f in definition["fields"] if f.get("name_field")), code)
+                          for f in definition["fields"] if f.get("name_field")), None)
+        if title is None and self._uses_original_contract(definition):
+            safe_key = interpretation["pattern_key"]
+            suffix = hashlib.sha256(code.encode("utf-8")).hexdigest()[:12]
+            title = f"{safe_key}-{suffix}"
+        if title is None:
+            title = code
         title = " ".join(str(title).split())[:240]
         if not title or "/" in title or "\\" in title or any(ord(char) < 32 for char in title):
             raise ValueError("O título amigável do documento é inválido.")
+        def validate_import_state():
+            self.documents._require("document.import", organization_id)
+            fresh = self.interpret(organization_id, code)
+            if (fresh["pattern_id"] != interpretation["pattern_id"]
+                    or fresh["pattern_version"] != interpretation["pattern_version"]
+                    or fresh["folder_id"] != interpretation["folder_id"]):
+                raise ValueError("O padrão ou o destino mudou; interprete o código novamente.")
         if progress: progress(-1, "Verificando integridade e gravando documento")
         document = self.documents.import_document(file_path,interpretation["folder_id"],organization_id=organization_id,
-            title=title,source_type=source_type,sync_cloud=sync_cloud,cancelled=cancelled,classification=payload)
+            title=title,source_type=source_type,sync_cloud=sync_cloud,cancelled=cancelled,
+            classification=payload,validate_before_commit=validate_import_state)
         if progress: progress(100, "Inclusão local concluída")
         return document

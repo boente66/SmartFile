@@ -71,8 +71,11 @@ Regras determinísticas do código v2:
 
 - `separator` tem de 1 a 8 caracteres não alfanuméricos, sem espaços; `escape`
   é um caractere não alfanumérico, sem espaço e não pode ocorrer no separador.
-- O escape seguido do separador representa o separador literal. O escape
-  dobrado representa o próprio escape. Qualquer outro escape é inválido.
+- Cada caractere que faça parte do separador é representado por `escape + u +`
+  seis dígitos hexadecimais dentro de um valor; isso protege prefixos do
+  separador junto à fronteira de componentes. O escape dobrado representa o
+  próprio escape. A forma histórica de escapar o separador completo continua
+  sendo aceita. Qualquer outro escape é inválido.
 - O componente opcional ausente é exatamente `\e` no código. Campos
   obrigatórios não aceitam esse marcador; componentes vazios não representam
   valor string vazio.
@@ -82,19 +85,27 @@ Regras determinísticas do código v2:
 - `string` preserva zeros à esquerda (`001024`). `int` e `decimal` são
   interpretados numericamente e não preservam zeros de apresentação. Datas
   precisam corresponder estritamente ao formato de entrada configurado.
-- Separadores e escapes dentro de texto são codificados pelo mecanismo de
-  escape, mantendo reversível o texto interpretado.
+- `bool` usa `true` ou `false`; datas, inclusive as classificatórias, usam o
+  formato declarado. Decimais são emitidos sem notação exponencial.
+- Separadores e escapes dentro de texto são codificados mantendo reversível o
+  valor, inclusive quando um valor termina com prefixo do separador.
+- O tamanho máximo do texto JSONC é 65.536 caracteres, a profundidade JSON é
+  128 níveis, a definição tem até 64 campos e o código até 4.096 caracteres.
+  Exceder qualquer limite é rejeitado antes de validar ou ensaiar.
 
 JSONC permite comentários `// até o fim da linha` e `/* em bloco */`. O parser
 ignora marcadores dentro de strings, rejeita blocos sem fechamento, JSON
-inválido e chaves duplicadas. O editor persiste e reabre o texto original do
-rascunho, comentários incluídos. Validação e ensaio recebem o objeto JSON
-resultante; comentários não fazem parte da representação executável. Um
-rascunho inválido pode continuar editável, mas não pode ser validado ou
-ensaiado. A publicação armazena a definição JSON executável canônica.
+inválido, escapes malformados, chaves duplicadas e constantes não finitas como
+`NaN` e `Infinity`. O editor persiste e reabre o texto original do rascunho,
+comentários incluídos. Uma coluna aditiva guarda a fonte JSONC; `pattern_json`
+continua sendo JSON estrito para leitores de versões anteriores. Validação e
+ensaio recebem o objeto JSON resultante. Um rascunho inválido pode continuar
+editável, mas não pode ser validado ou ensaiado. A publicação armazena a
+definição JSON executável canônica.
 
 Exemplos inválidos incluem `{"key":1,"key":2}`, um comentário `/*` sem
-fechamento, um escape `\q`, um componente ausente obrigatório, uma lista de
+fechamento, um escape `\q`, `NaN`, `schema_version: 3`, um campo com `key` e
+`name` diferentes, um componente obrigatório ausente, uma lista de
 classification com quantidade divergente e `parts` que omite ou repete um
 campo. Todos são rejeitados com erro para correção pelo administrador.
 
@@ -199,7 +210,7 @@ Padrões publicados são interpretados dentro do escopo da organização. Se mai
 
 ## Compatibilidade e preservação
 
-Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema; v36 acrescenta campos pesquisáveis com padrão vazio para classificações existentes; v37 registra purga de conteúdo sem apagar a classificação imutável. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md), o [relatório da issue #12](studio/RELATORIO_ISSUE_12.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
+Definições armazenadas por versões beta anteriores no formato `folder_id`/`fields[key,label,type]` são lidas por um adaptador em memória e encaminhadas ao motor canônico. A leitura não regrava nem remove o JSON armazenado. Contratos v1 sem versão explícita e v1 com `schema_version: 1` continuam válidos; versões explícitas não suportadas são recusadas. O v2 não converte nem reescreve publicações antigas. A migração v34 acrescenta snapshots imutáveis dos vínculos publicados; v35 amplia as preferências de tema; v36 acrescenta campos pesquisáveis com padrão vazio para classificações existentes; v37 registra purga de conteúdo sem apagar a classificação imutável; v38 adiciona a coluna da fonte JSONC, sem reescrever rascunhos anteriores. Consulte o [relatório de consolidação](relatorios/CONSOLIDACAO_SMARTFILE.md), o [relatório da issue #12](studio/RELATORIO_ISSUE_12.md) e o [roteiro de homologação](studio/HOMOLOGACAO_FISICA.md).
 
 ## Execução e contribuição
 

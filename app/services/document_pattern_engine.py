@@ -10,9 +10,8 @@ from datetime import datetime, date
 from decimal import Decimal
 from operator import eq, ne, lt, le, gt, ge
 from types import MappingProxyType
-from app.services.jsonc import loads_jsonc
+from app.utils.jsonc import MAX_JSON, loads_jsonc
 
-MAX_JSON = 65536
 MAX_CODE = 4096
 MAX_FIELDS = 64
 TYPES = {"string", "int", "decimal", "bool", "date"}
@@ -145,7 +144,12 @@ class DocumentPattern:
             for field in raw_fields:
                 if not isinstance(field, dict) or "key" not in field:
                     _fail("Cada campo v2 deve declarar key.")
-                fields_v2.append({"name": field["key"], **{k: v for k, v in field.items() if k != "key"}})
+                if not isinstance(field["key"], str):
+                    _fail("A chave de cada campo v2 deve ser texto.")
+                if "name" in field and field["name"] != field["key"]:
+                    _fail("Campos v2 não podem declarar name diferente de key.")
+                fields_v2.append({"name": field["key"], **{k: v for k, v in field.items()
+                                                              if k not in ("key", "name")}})
             classification = obj["classification"]
             if (not isinstance(classification, list) or not classification
                     or len(classification) > MAX_FIELDS
@@ -384,10 +388,21 @@ class DocumentPattern:
                 continue
             char = code[i]
             if char == self.escape:
+                if (code.startswith(self.escape + "u", i)
+                        and len(code) >= i + 8
+                        and re.fullmatch(r"[0-9A-Fa-f]{6}", code[i + 2:i + 8])):
+                    decoded = chr(int(code[i + 2:i + 8], 16))
+                    if decoded not in self.separator:
+                        _fail("Escape Unicode inválido para este separador.")
+                    current.extend(code[i:i + 8]); i += 8
+                    continue
                 if code.startswith(self.separator, i + 1):
                     current.extend((self.escape, self.separator)); i += 1 + len(self.separator)
                     continue
                 if i + 1 < len(code) and code[i + 1] in (self.escape, "e"):
+                    current.extend((self.escape, code[i + 1])); i += 2
+                    continue
+                if i + 1 < len(code) and code[i + 1] in self.separator:
                     current.extend((self.escape, code[i + 1])); i += 2
                     continue
                 _fail("Escape inválido: use o escape antes do separador ou do próprio escape.")
@@ -402,8 +417,17 @@ class DocumentPattern:
                 result.append(encoded[i]); i += 1
             elif encoded.startswith(self.separator, i + 1):
                 result.append(self.separator); i += 1 + len(self.separator)
+            elif (encoded.startswith(self.escape + "u", i)
+                  and len(encoded) >= i + 8
+                  and re.fullmatch(r"[0-9A-Fa-f]{6}", encoded[i + 2:i + 8])):
+                decoded = chr(int(encoded[i + 2:i + 8], 16))
+                if decoded not in self.separator:
+                    _fail("Escape Unicode inválido para este separador.")
+                result.append(decoded); i += 8
             elif i + 1 < len(encoded) and encoded[i + 1] == self.escape:
                 result.append(self.escape); i += 2
+            elif i + 1 < len(encoded) and encoded[i + 1] in self.separator:
+                result.append(encoded[i + 1]); i += 2
             elif i + 1 < len(encoded) and encoded[i + 1] == "e":
                 _fail("O marcador \\e só pode representar um componente opcional ausente.")
             else:
@@ -414,10 +438,13 @@ class DocumentPattern:
         """Build a v2 code from already typed values without losing string text."""
         if self._v2_parts is None:
             _fail("Codificação explícita está disponível apenas para schema_version 2.")
+        if not isinstance(values, dict):
+            _fail("Valores para codificação devem ser um objeto.")
         output = []
         for part in self._v2_parts:
             if part == "classification":
-                raw = json.dumps([str(values[key]) for key in self.classification],
+                raw = json.dumps([self._format_typed(values.get(key), self.fields[key])
+                                  for key in self.classification],
                                  ensure_ascii=False, separators=(",", ":"))
             else:
                 value = values.get(part)
@@ -425,20 +452,37 @@ class DocumentPattern:
                     raw = ""
                 elif value == "":
                     _fail(f"{part}: string vazia não é codificável; use None para campo opcional ausente.")
-                elif self.fields[part]["type"] == "bool" and type(value) is bool:
-                    raw = "true" if value else "false"
-                elif self.fields[part]["type"] == "date" and isinstance(value, date):
-                    raw = value.strftime(FORMATS[self.fields[part]["format"]][0])
                 else:
-                    raw = value.isoformat() if hasattr(value, "isoformat") else str(value)
-            raw = raw.replace(self.escape, self.escape + self.escape)
-            raw = raw.replace(self.separator, self.escape + self.separator)
+                    raw = self._format_typed(value, self.fields[part])
+            # Encode separator characters as fixed-width Unicode escapes. A
+            # simple escape-character pair is ambiguous at a multi-char
+            # separator boundary (for example `\___`).
+            raw = "".join(self.escape + self.escape if char == self.escape else
+                          self.escape + "u" + format(ord(char), "06X")
+                          if char in self.separator else char for char in raw)
             if raw == "" and not self.fields[part].get("required", True):
                 raw = self.escape + "e"
             output.append(raw)
         code = self.separator.join(output)
         self.parse(code)
         return code
+
+    @staticmethod
+    def _format_typed(value, field):
+        kind = field["type"]
+        if kind == "string" and isinstance(value, str):
+            if len(value) > field.get("max_length", MAX_CODE):
+                _fail(f"{field['name']}: comprimento excedido.")
+            return value
+        if kind == "int" and type(value) is int:
+            return str(value)
+        if kind == "decimal" and isinstance(value, Decimal) and value.is_finite():
+            return format(value, "f")
+        if kind == "bool" and type(value) is bool:
+            return "true" if value else "false"
+        if kind == "date" and isinstance(value, date):
+            return value.strftime(FORMATS[field["format"]][0])
+        _fail(f"{field['name']}: valor tipado incompatível com {kind}.")
 
     def resolve_declared_indexes(self, values, specifications=None):
         """Resolve definition-level field indexes through this canonical engine.

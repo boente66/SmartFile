@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import json
 
+MAX_JSONC_SIZE = 65536
+MAX_JSONC_DEPTH = 128
+MAX_JSON = MAX_JSONC_SIZE
+
 
 def _unique_object(pairs):
     result = {}
@@ -25,8 +29,10 @@ def _reject_constant(value):
 def strip_jsonc_comments(source: str) -> str:
     if not isinstance(source, str):
         raise ValueError("A definição documental deve ser texto.")
+    if len(source) > MAX_JSONC_SIZE:
+        raise ValueError(f"Texto da definição acima do limite de {MAX_JSONC_SIZE} caracteres.")
     out = list(source)
-    i, n = 0, len(source)
+    i, n, depth = 0, len(source), 0
     in_string = escaped = False
     while i < n:
         char = source[i]
@@ -43,6 +49,14 @@ def strip_jsonc_comments(source: str) -> str:
             in_string = True
             i += 1
             continue
+        if char in "[{":
+            depth += 1
+            if depth > MAX_JSONC_DEPTH:
+                raise ValueError(f"JSON acima do limite de profundidade ({MAX_JSONC_DEPTH}).")
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("JSON inválido: fechamento sem abertura correspondente.")
         if char == "/" and i + 1 < n and source[i + 1] in ("/", "*"):
             block = source[i + 1] == "*"
             start = i
@@ -68,8 +82,8 @@ def strip_jsonc_comments(source: str) -> str:
 
 
 def loads_jsonc(source: str):
-    cleaned = strip_jsonc_comments(source)
     try:
+        cleaned = strip_jsonc_comments(source)
         return json.loads(cleaned, object_pairs_hook=_unique_object,
                           parse_constant=_reject_constant)
     except (json.JSONDecodeError, ValueError, RecursionError) as exc:

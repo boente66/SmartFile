@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 from app.ui.icon_provider import IconProvider
 from app.views.studio_components import BindingDialog, EMPTY_BINDING, JsonEditor
-from app.services.jsonc import loads_jsonc
+from app.utils.jsonc import MAX_JSON, loads_jsonc
 
 
 class DocumentStudioDialog(QDialog):
@@ -531,8 +531,11 @@ class DocumentStudioDialog(QDialog):
             self._set_status(str(exc), error=True)
 
     def _definition_from_editor(self):
+        source = self.definition.toPlainText()
+        if len(source) > MAX_JSON:
+            raise ValueError(self._t("json_error", error=f"definição acima do limite de {MAX_JSON} caracteres"))
         try:
-            value = loads_jsonc(self.definition.toPlainText())
+            value = loads_jsonc(source)
         except ValueError as exc:
             message = str(exc)
             if message.startswith("JSON inválido: "):

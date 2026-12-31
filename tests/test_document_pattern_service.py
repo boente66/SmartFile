@@ -89,6 +89,27 @@ def test_blocks_overlapping_active_pattern(studio):
         service.publish(org,"hr.other",spec(folder))
 
 
+def test_overlap_check_uses_v2_emitted_part_order_and_types():
+    legacy = {"name": "legacy", "version": 1, "separator": "_",
+              "fields": [{"name": "day", "type": "date", "format": "ddMMyyyy"},
+                         {"name": "number", "type": "int"}, {"name": "title", "type": "string"}],
+              "classification": ["day"]}
+    v2 = {"schema_version": 2, "name": "v2", "version": 1,
+          "code_definition": {"separator": "_", "escape": "\\",
+                              "parts": ["number", "day", "classification"]},
+          "classification": ["area"],
+          "fields": [{"key": "area", "type": "string"},
+                     {"key": "number", "type": "int"},
+                     {"key": "day", "type": "date", "format": "ddMMyyyy"}]}
+    assert DocumentPatternService._definitions_may_overlap(v2, legacy)
+
+
+def test_disjoint_allowed_values_do_not_conflict():
+    left = {"fields": [{"key": "code", "type": "enum", "values": ["A"]}]}
+    right = {"fields": [{"key": "code", "type": "enum", "values": ["B"]}]}
+    assert not DocumentPatternService._definitions_may_overlap(left, right)
+
+
 def test_index_inheritance_is_recorded_without_rewriting_code_metadata(studio):
     service, _, org, folder = studio
     definition = spec(folder)
@@ -238,6 +259,70 @@ def test_jsonc_draft_preserves_editor_source_after_reopen(studio):
     loaded = service.get_draft(org, saved["id"])
     assert loaded["pattern_source"] == source
     assert loaded["definition"]["schema_version"] == 2
+    assert json.loads(service.database.fetch_one(
+        "SELECT pattern_json FROM studio_drafts WHERE id=?", (saved["id"],))["pattern_json"]) == loaded["definition"]
+
+
+def test_draft_rejects_non_finite_values_before_persistence(studio):
+    service, db, org, _ = studio
+    with pytest.raises(ValueError, match="JSON inválidos"):
+        service.save_draft(org, "bad-nan", {"value": float("nan")})
+    assert db.fetch_one("SELECT id FROM studio_drafts WHERE organization_id=?", (org,)) is None
+
+
+def test_unsupported_schema_version_is_rejected_by_service(studio):
+    service, _, org, _ = studio
+    definition = {"schema_version": 3, "folder_id": 1,
+                  "fields": [{"key": "x", "label": "X", "type": "text"}]}
+    with pytest.raises(ValueError, match="schema_version não suportado"):
+        service.validate_definition(definition)
+
+
+def test_v2_escaped_code_import_uses_safe_title_and_preserves_snapshot(studio, tmp_path):
+    service, db, org, folder = studio
+    definition = {
+        "schema_version": 2, "name": "Import", "version": 1,
+        "code_definition": {"separator": "__", "escape": "\\", "parts": ["classification", "optional", "identifier"]},
+        "classification": ["area"],
+        "fields": [{"key": "area", "type": "string"},
+                    {"key": "optional", "type": "string", "required": False},
+                    {"key": "identifier", "type": "string"}],
+    }
+    bindings = {str(folder): {"indexes": {"area": "HR"}, "destination": True, "inherit": True}}
+    service.publish(org, "v2.import", definition, bindings=bindings)
+    service.documents = DocumentService(database=db)
+    source = tmp_path / "source.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    code = '["HR"]__\\e__a\\_b'
+    document = service.add_document(org, code, str(source), sync_cloud=False)
+    assert document.name.startswith("v2.import-") and "\\" not in document.name
+    snapshot = db.fetch_one("SELECT original_code,pattern_version,metadata_json FROM document_classifications WHERE document_id=?",
+                            (document.id,))
+    assert snapshot["original_code"] == code and snapshot["pattern_version"] == 1
+    assert json.loads(snapshot["metadata_json"]) == {"optional": None, "identifier": "a_b"}
+
+
+def test_import_revalidation_failure_rolls_back_document_and_snapshot(studio, tmp_path, monkeypatch):
+    service, db, org, folder = studio
+    service.publish(org, "hr.dismissal", spec(folder))
+    service.documents = DocumentService(database=db)
+    source = tmp_path / "source.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    original = service.interpret
+    calls = {"count": 0}
+
+    def fail_on_commit_revalidation(*args, **kwargs):
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise ValueError("O padrão mudou durante a inclusão.")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service, "interpret", fail_on_commit_revalidation)
+    with pytest.raises(ValueError, match="mudou durante a inclusão"):
+        service.add_document(org, "65_RH_4_1024_RESCISAO_01012024_01122026", str(source),
+                             sync_cloud=False)
+    assert db.fetch_one("SELECT COUNT(*) AS n FROM documents")["n"] == 0
+    assert db.fetch_one("SELECT COUNT(*) AS n FROM document_classifications")["n"] == 0
 
 
 def test_v2_publishes_and_interprets_arbitrary_classification_depth(studio):

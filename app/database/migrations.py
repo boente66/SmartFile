@@ -11,7 +11,7 @@ from uuid import uuid4
 from app.errors.persistence_exceptions import DatabaseError
 
 logger = logging.getLogger(__name__)
-CURRENT_SCHEMA_VERSION = 37
+CURRENT_SCHEMA_VERSION = 38
 GIB = 1024 ** 3
 
 
@@ -1817,6 +1817,15 @@ def _upgrade_classified_document_purge_v37(connection):
     if 'purged_at' not in _columns(connection, 'documents'):
         connection.execute("ALTER TABLE documents ADD COLUMN purged_at TEXT")
 
+def _upgrade_studio_jsonc_source_v38(connection):
+    """Keep editable JSONC beside strict JSON for older application readers."""
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='studio_drafts'"
+    ).fetchone():
+        return
+    if 'pattern_source' not in _columns(connection, 'studio_drafts'):
+        connection.execute("ALTER TABLE studio_drafts ADD COLUMN pattern_source TEXT")
+
 def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
     """Cria o schema mínimo ou atualiza bancos legados sem perder documentos."""
     try:
@@ -1895,6 +1904,8 @@ def migrate(connection: sqlite3.Connection, schema_path: Path) -> int:
                 _upgrade_searchable_classifications_v36(connection)
             if current < 37:
                 _upgrade_classified_document_purge_v37(connection)
+            if current < 38:
+                _upgrade_studio_jsonc_source_v38(connection)
             connection.execute(
                 "UPDATE documents SET source_path = path WHERE source_path IS NULL"
             )

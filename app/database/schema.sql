@@ -921,6 +921,7 @@ CREATE TABLE IF NOT EXISTS studio_drafts (
     organization_id INTEGER NOT NULL REFERENCES organizations(id),
     name TEXT NOT NULL COLLATE NOCASE,
     pattern_json TEXT NOT NULL,
+    pattern_source TEXT,
     bindings_json TEXT NOT NULL,
     revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
     updated_at TEXT NOT NULL,

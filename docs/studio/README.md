@@ -74,6 +74,19 @@ Contratos legados sem `schema_version` continuam no leitor v1 e não são
 convertidos automaticamente. Editar um rascunho v2 não reescreve publicações,
 snapshots ou classificações existentes.
 
+JSONC tem limite de 65.536 caracteres e 128 níveis de profundidade; códigos
+têm limite de 4.096 caracteres. O separador pode ter até oito caracteres. O
+escape cobre cada caractere do separador, inclusive prefixos no fim de um
+valor, e dobra o próprio escape. Booleanos usam `true`/`false`, datas usam o
+formato declarado e decimais são serializados sem expoente. `key` e `name` não
+podem divergir num campo v2. Rascunhos mantêm a fonte JSONC numa coluna
+aditiva e JSON estrito em `pattern_json` para compatibilidade com leitores
+anteriores.
+
+Um caractere do separador é escrito como o escape, `u` e seis dígitos
+hexadecimais (por exemplo, `\u00005F` para `_`). Isso evita que o fim de um
+valor seja confundido com o início do próximo componente.
+
 ## Teste físico no Linux Mint
 
 Em uma cópia de homologação do repositório, instale as dependências documentadas

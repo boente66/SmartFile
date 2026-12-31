@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from app.utils.jsonc import loads_jsonc
 from app.services.document_pattern_engine import DocumentPattern, FolderBinding, PatternError
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "docs" / "studio" / "examples"
@@ -250,5 +251,60 @@ def test_v2_escapes_separator_used_by_configured_date_format():
     }))
     value = date(2026, 12, 31)
     code = pattern.encode({"area":"RH", "date":value})
-    assert value.strftime("%d/%m/%Y") in code.replace("\\/", "/")
+    assert "\\u00002F" in code
     assert pattern.parse(code)["date"] == value
+
+
+def test_v2_round_trip_handles_separator_prefixes_and_typed_classification():
+    definition = {
+        "schema_version": 2, "name": "Typed", "version": 1,
+        "code_definition": {"separator": "__", "escape": "\\", "parts": ["classification", "text", "optional", "amount"]},
+        "classification": ["active", "signed"],
+        "fields": [
+            {"key": "active", "type": "bool"},
+            {"key": "signed", "type": "date", "format": "ddMMyyyy"},
+            {"key": "text", "type": "string"},
+            {"key": "optional", "type": "string", "required": False},
+            {"key": "amount", "type": "decimal"},
+        ],
+    }
+    pattern = DocumentPattern(json.dumps(definition))
+    values = {"active": True, "signed": date(2026, 12, 29), "text": "abc_",
+              "optional": None, "amount": Decimal("1E+2")}
+    code = pattern.encode(values)
+    assert pattern.parse(code) == {**values, "amount": Decimal("100")}
+
+
+@pytest.mark.parametrize("field", [
+    {"key": "original", "name": "text", "type": "string"},
+    {"key": [], "type": "string"},
+    {"key": {}, "type": "string"},
+])
+def test_v2_rejects_conflicting_or_unhashable_field_keys(field):
+    definition = {
+        "schema_version": 2, "name": "Bad", "version": 1,
+        "code_definition": {"separator": "_", "escape": "\\", "parts": ["classification", "text"]},
+        "classification": ["area"],
+        "fields": [{"key": "area", "type": "string"}, field],
+    }
+    with pytest.raises(PatternError):
+        DocumentPattern(json.dumps(definition))
+
+
+def test_jsonc_valid_definition_duplicate_key_is_rejected_specifically():
+    source = json.dumps(v2_definition()).replace('"name": "Generic"', '"name": "Generic", "name": "Duplicate"')
+    with pytest.raises(PatternError, match="Propriedade JSON duplicada"):
+        DocumentPattern(source)
+
+
+def test_jsonc_rejects_large_or_deep_input_before_recursive_decode():
+    with pytest.raises(ValueError, match="limite"):
+        loads_jsonc(" " * 65537)
+    with pytest.raises(ValueError, match="profundidade"):
+        loads_jsonc("[" * 129 + "0" + "]" * 129)
+
+
+def test_v2_unknown_escape_is_rejected_with_valid_classification():
+    pattern = DocumentPattern(json.dumps(v2_definition()))
+    with pytest.raises(PatternError, match="Escape inválido"):
+        pattern.parse('["N","RH","People","Personnel"]_001024_desc_\\q_\\e_\\e_12_10.50_true')
