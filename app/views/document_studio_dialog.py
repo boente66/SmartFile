@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 from app.ui.icon_provider import IconProvider
 from app.views.studio_components import BindingDialog, EMPTY_BINDING, JsonEditor
 from app.utils.jsonc import MAX_JSON, loads_jsonc
+from app.utils.document_pattern_template import initial_v2_jsonc
 
 
 class DocumentStudioDialog(QDialog):
@@ -500,11 +501,7 @@ class DocumentStudioDialog(QDialog):
         self.selected_folder_id = None
         self.configure_indexes_button.setEnabled(False)
         self.pattern_key.clear()
-        self.definition.setPlainText(json.dumps({
-            "name": "Novo padrão", "version": 1, "separator": "_",
-            "fields": [{"name": "codigo", "type": "string"}],
-            "classification": ["codigo"], "validation": [],
-        }, ensure_ascii=False, indent=2))
+        self.definition.setPlainText(initial_v2_jsonc())
         self.code.clear(); self.result_fields.setRowCount(0)
         if hasattr(self, "result_indices_table"):
             self.result_indices_table.setRowCount(0)

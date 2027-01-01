@@ -121,7 +121,7 @@ class DocumentPattern:
         self._v2_parts = None
         if self.schema_version == 2:
             _keys(obj, ("schema_version", "name", "version", "code_definition", "classification", "fields"),
-                  ("validation", "presentation", "naming"))
+                  ("description", "validation", "presentation", "naming"))
             code = obj["code_definition"]
             _keys(code, ("separator", "escape", "parts"))
             sep, escape, parts = code["separator"], code["escape"], code["parts"]
@@ -163,7 +163,7 @@ class DocumentPattern:
             obj = {"name": obj["name"], "version": obj["version"], "separator": sep,
                    "escape": escape, "parts": parts, "fields": fields_v2,
                    "classification": classification,
-                   **{key: obj[key] for key in ("validation", "presentation", "naming") if key in obj}}
+                   **{key: obj[key] for key in ("description", "validation", "presentation", "naming") if key in obj}}
             self._v2_parts = tuple(parts)
         elif self.schema_version != 1:
             _fail("schema_version deve ser 1 ou 2.")

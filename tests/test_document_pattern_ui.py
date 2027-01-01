@@ -3,7 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QMessageBox, QSplitter
+from PyQt6.QtWidgets import QApplication, QComboBox, QDialogButtonBox, QMessageBox, QSplitter, QInputDialog
 
 from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
@@ -11,6 +11,8 @@ from app.services.document_service import DocumentService
 from app.views.document_code_dialog import DocumentCodeDialog
 from app.views.document_pattern_admin_dialog import DocumentPatternAdminDialog
 from app.views.document_studio_dialog import DocumentStudioDialog
+from app.utils.document_pattern_template import initial_v2_jsonc
+from app.utils.jsonc import loads_jsonc
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -214,6 +216,44 @@ def test_document_studio_formats_compact_json_but_preserves_jsonc(tmp_path):
     jsonc_id = service.save_draft(organization["id"], "rh.jsonc", jsonc_source)["id"]
     dialog._load_draft(jsonc_id)
     assert dialog.definition.toPlainText() == jsonc_source
+    dialog.close(); db.close(); _APP.processEvents()
+
+
+def test_new_draft_uses_editable_v2_jsonc_template_and_cancel_is_side_effect_free(tmp_path, monkeypatch):
+    db = Database(str(tmp_path / "studio-new-template.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    service = DocumentPatternService(db)
+    dialog = DocumentStudioDialog(
+        service, DocumentService(database=db),
+        [type("Organization", (), dict(id=organization["id"], name=organization["name"]))()],
+    )
+
+    expected = initial_v2_jsonc()
+    assert dialog.definition.toPlainText() == expected
+    assert loads_jsonc(expected)["code_definition"]["parts"] == []
+    assert "//" in dialog.definition.toPlainText()
+    assert db.fetch_one("SELECT COUNT(*) AS count FROM studio_drafts")["count"] == 0
+
+    original_source = dialog.definition.toPlainText()
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("", False))
+    dialog.new_draft_button.click()
+    assert db.fetch_one("SELECT COUNT(*) AS count FROM studio_drafts")["count"] == 0
+    assert dialog.definition.toPlainText() == original_source
+
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_args, **_kwargs: ("general.pattern", True))
+    dialog.new_draft_button.click()
+    assert db.fetch_one("SELECT COUNT(*) AS count FROM studio_drafts")["count"] == 1
+    saved = db.fetch_one("SELECT pattern_source FROM studio_drafts")
+    assert saved["pattern_source"] == expected
+    assert dialog.draft_id is not None
+    dialog.validate_button.click()
+    assert "code_definition.parts" in dialog.status.text()
+
+    edited = expected.replace('"description": ""', '"description": "Definição editável"')
+    dialog.definition.setPlainText(edited)
+    dialog.save_button.click()
+    assert db.fetch_one("SELECT pattern_source FROM studio_drafts")["pattern_source"] == edited
+    assert service.history(organization["id"]) == []
     dialog.close(); db.close(); _APP.processEvents()
 
 
