@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QBoxLayout
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication, QBoxLayout, QTableWidgetItem
 
 from app.views.document_view import DocumentView
 from app.models.document_model import DocumentModel
@@ -53,6 +54,27 @@ def test_trash_actions_and_cloud_login_providers_are_exposed():
     assert view.btn_empty_trash.isVisible() is False or view.btn_empty_trash.isHidden() is False
     actions={action.text() for action in view.btn_add_cloud.menu().actions()}
     assert {"Microsoft OneDrive","Google Drive"} <= actions
+    view.close()
+
+
+def test_new_menu_preserves_import_scan_and_new_folder_actions():
+    _app(); view = DocumentView()
+    actions = {action.text() for action in view.btn_new.menu().actions() if not action.isSeparator()}
+    assert {"Importar", "Nova digitalização", "Nova pasta"} <= actions
+    view.close()
+
+
+def test_document_double_click_opens_the_selected_document():
+    _app(); view = DocumentView()
+    view.documents_table.setRowCount(1)
+    item = QTableWidgetItem("relatorio.pdf")
+    item.setData(Qt.ItemDataRole.UserRole, 42)
+    view.documents_table.setItem(0, 0, item)
+    view.documents_table.selectRow(0)
+    opened = []
+    view.open_requested.connect(opened.append)
+    view.documents_table.cellDoubleClicked.emit(0, 0)
+    assert opened == [42]
     view.close()
 
 

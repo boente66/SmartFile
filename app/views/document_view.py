@@ -250,7 +250,7 @@ class DocumentView(QWidget):
         self.document_toolbar_buttons = []
         self.action_buttons = {}
         action_specs = (
-            ("Novo", "new", self.create_folder_requested.emit),
+            ("Novo", "new", lambda: None),
             ("Importar", "import", self.import_requested.emit),
             ("Por código", "viewer_search", self.pattern_import_requested.emit),
             ("Abrir", "viewer_open", lambda: self._emit_for_selected(self.open_requested)),
@@ -287,6 +287,14 @@ class DocumentView(QWidget):
                 self.btn_sync = widget
             if text == "Mais":
                 self.btn_more = widget
+            if text == "Novo":
+                self.btn_new = widget
+        new_menu = QMenu(self.btn_new)
+        new_menu.addAction(IconProvider.icon("import"), "Importar", self.import_requested.emit)
+        new_menu.addAction(IconProvider.icon("scanner"), "Nova digitalização", self.scanner_requested.emit)
+        new_menu.addSeparator()
+        new_menu.addAction(IconProvider.icon("folder_add"), "Nova pasta", self.create_folder_requested.emit)
+        self.btn_new.setMenu(new_menu)
         self.more_menu = QMenu(self.btn_more)
         self.more_copy_action = self.more_menu.addAction(
             IconProvider.icon("copy"), "Copiar",
@@ -461,6 +469,7 @@ class DocumentView(QWidget):
         for column in range(1, self.documents_table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.documents_table.itemSelectionChanged.connect(self._on_selection_changed)
+        self.documents_table.cellDoubleClicked.connect(lambda *_: self._emit_open())
         self.documents_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.documents_table.customContextMenuRequested.connect(self._show_document_context_menu)
         self._setup_document_shortcuts()
