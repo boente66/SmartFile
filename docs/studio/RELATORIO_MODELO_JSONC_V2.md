@@ -90,10 +90,14 @@ ou persistir qualquer registro.
 ## Testes executados
 
 - `./.venv/bin/python -m pytest -q tests/test_document_pattern_ui.py tests/test_document_pattern_engine.py tests/test_document_pattern_service.py`
-  - Resultado: 68 passaram antes da correção de importação do teste novo; o
-    teste novo foi executado isoladamente após a correção e passou.
+  - Resultado inicial: 68 passaram antes da correção de importação do teste
+    novo; após a correção e a cobertura de reabertura, a execução final passou
+    com `69 passed in 81.33s`.
 - `./.venv/bin/python -m pytest -q tests/test_document_pattern_ui.py -k new_draft`
   - Resultado: `1 passed, 7 deselected`.
+- `./.venv/bin/python -m pytest -q tests/test_document_pattern_ui.py -k 'new_draft or jsonc_draft_preserves'`
+  - Resultado: `1 passed, 7 deselected`, incluindo fechamento e reabertura do
+    rascunho criado pelo template.
 - `./.venv/bin/python -m pytest -q`
   - A execução foi iniciada, avançou até aproximadamente 57% sem falhas
     observadas e foi interrompida manualmente durante a sessão por exceder o
