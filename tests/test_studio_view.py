@@ -1,4 +1,3 @@
-import json
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -10,6 +9,7 @@ from app.database.database import Database
 from app.services.document_pattern_service import DocumentPatternService
 from app.services.document_service import DocumentService
 from app.ui.theme_manager import ThemeManager
+from app.utils.jsonc import loads_jsonc
 from app.views.document_studio_dialog import DocumentStudioDialog
 from app.views.studio_view import StudioView
 
@@ -33,6 +33,13 @@ def test_studio_view_name_resolves_to_the_single_line_numbered_workbench(tmp_pat
         expected = ThemeManager.tokens_for(theme, manager.accent)
         assert dialog.definition._gutter_background.name() == expected["surface_alt"]
         assert dialog.definition._gutter_foreground.name() == expected["muted"]
-    definition = json.loads(dialog.definition.toPlainText())
-    assert {"name", "version", "separator", "fields", "classification", "validation"} <= definition.keys()
+    source = dialog.definition.toPlainText()
+    definition = loads_jsonc(source)
+    assert "//" in source
+    assert definition["schema_version"] == 2
+    assert definition["classification"] == []
+    assert definition["fields"] == []
+    assert definition["code_definition"] == {"separator": "_", "escape": "\\", "parts": []}
+    dialog.definition.setPlainText(source.replace('"description": ""', '"description": "Editável"'))
+    assert "//" in dialog.definition.toPlainText()
     dialog.close(); manager.deleteLater(); db.close(); application.processEvents()

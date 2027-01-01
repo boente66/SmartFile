@@ -1,4 +1,5 @@
 from dataclasses import fields, replace
+from datetime import date, timedelta
 
 from app.entities.audit_log_entity import AuditLogEntity
 from app.repositories.base_repository import BaseRepository
@@ -38,10 +39,20 @@ class AuditLogRepository(BaseRepository):
             clauses.append("document_name LIKE ? ESCAPE '\\'")
             name = filters['document_name'].replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
             parameters.append(f"%{name}%")
-        for field, operator in (("from_date", ">="), ("to_date", "<=")):
-            if filters.get(field):
-                clauses.append(f"julianday(created_at){operator}julianday(?)")
-                parameters.append(filters[field])
+        if filters.get("from_date"):
+            clauses.append("julianday(created_at)>=julianday(?)")
+            parameters.append(filters["from_date"])
+        if filters.get("to_date"):
+            to_date = filters["to_date"]
+            if len(to_date) == 10:
+                # A civil date is an inclusive day.  Use the next midnight as
+                # an exclusive bound so the full day remains queryable without
+                # losing timestamp precision or depending on a 23:59:59 value.
+                to_date = (date.fromisoformat(to_date) + timedelta(days=1)).isoformat()
+                clauses.append("julianday(created_at)<julianday(?)")
+            else:
+                clauses.append("julianday(created_at)<=julianday(?)")
+            parameters.append(to_date)
         parameters.append(max(1, min(int(limit), 5000)))
         rows = self._fetch_all(
             f"SELECT * FROM audit_log WHERE {' AND '.join(clauses)} ORDER BY created_at DESC,id DESC LIMIT ?",

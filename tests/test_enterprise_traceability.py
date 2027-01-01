@@ -290,6 +290,16 @@ def test_audit_filters_and_admin_access(enterprise):
     with pytest.raises(RuntimeError):e.documents.audit.list_for_organization(e.organization.id)
 
 
+def test_audit_to_date_includes_the_complete_civil_day(enterprise):
+    e=enterprise;document=import_text(e)
+    event=events(e,document)[0]
+    event_day=event.created_at[:10]
+    rows=e.documents.audit.list_for_organization(
+        e.organization.id,5000,document_uuid=document.public_uuid,
+        action='IMPORT',from_date=event_day,to_date=event_day)
+    assert len(rows)==1 and rows[0].created_at==event.created_at
+
+
 def test_audit_never_persists_credentials(enterprise):
     e=enterprise
     row=e.documents.audit.record('TEST',organization_id=e.organization.id,
