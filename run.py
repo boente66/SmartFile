@@ -69,7 +69,7 @@ def smoke_test() -> int:
             if not SignatureVerificationService.qr_png("https://validar.iti.gov.br/"): return 6
             if QSoundEffect is None: return 7
             # Verify the canonical domain, SQL migration and local locator in the bundle.
-            import fitz
+            import pymupdf as fitz
             from app.services.document_validation_service import DocumentValidationService
             from app.entities.validation_record import ArtifactType, SignatureType
             from app.services.validation_locator_service import ValidationLocatorService

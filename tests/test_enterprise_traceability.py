@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
 
-import fitz
+import pymupdf as fitz
 from PIL import Image
 import pytest
 

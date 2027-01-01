@@ -3,7 +3,7 @@ import base64
 import csv
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from app.entities.audit_log_entity import AuditLogEntity
 from app.services.audit_service import AuditService

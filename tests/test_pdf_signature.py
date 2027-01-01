@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization

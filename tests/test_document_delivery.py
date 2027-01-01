@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-import fitz
+import pymupdf as fitz
 from PyQt6.QtCore import QBuffer, QByteArray, Qt
 from PyQt6.QtGui import QImage
 

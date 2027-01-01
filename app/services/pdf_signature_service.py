@@ -71,7 +71,7 @@ class PDFSignatureService:
         if self.validation_service is not None:
             try:require_external_output(request.output_path, self.validation_service.database.paths)
             except ValueError as exc:raise SignedOutputError(str(exc)) from exc
-        import fitz
+        import pymupdf as fitz
         with fitz.open(request.input_path) as document:
             page_count = document.page_count
         request.validate(page_count)

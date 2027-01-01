@@ -5,7 +5,7 @@ import base64
 from pathlib import Path
 from uuid import uuid4
 
-import fitz
+import pymupdf as fitz
 
 from app.errors.delivery_exceptions import DeliveryIntegrityError
 from app.models.delivery_receipt_request import DeliveryReceiptRequest

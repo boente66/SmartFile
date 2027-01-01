@@ -470,7 +470,7 @@ class DocumentDeliveryService:
                 os.fsync(handle.fileno())
             if digest.hexdigest() != receipt.sha256:
                 raise DeliveryIntegrityError("SHA-256 do comprovante não confere.")
-            import fitz
+            import pymupdf as fitz
             with fitz.open(temporary) as document:
                 if document.page_count < 1:
                     raise DeliveryIntegrityError("Comprovante PDF inválido.")

@@ -1,7 +1,7 @@
 # app/services/pdf_preview_service.py
 
 from pathlib import Path
-import fitz  # PyMuPDF
+import pymupdf as fitz  # PyMuPDF
 from PyQt6.QtGui import QImage
 
 

@@ -41,7 +41,7 @@ class SignatureVerificationService:
 
     @classmethod
     def insert_qr(cls, document, url, page_number=1, rect=None, human_code=None):
-        import fitz
+        import pymupdf as fitz
         if not 1 <= page_number <= document.page_count:raise ValueError("Página do QR Code inválida.")
         page = document[page_number-1]
         rectangle = fitz.Rect(rect or (page.rect.width-100,20,page.rect.width-20,100))

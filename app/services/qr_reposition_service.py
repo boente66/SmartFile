@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 
-import fitz
+import pymupdf as fitz
 from PIL import Image
 
 from app.services.signature_verification_service import SignatureVerificationService

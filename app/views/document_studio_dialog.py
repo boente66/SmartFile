@@ -30,9 +30,11 @@ class DocumentStudioDialog(QDialog):
             "test": "Ensaio do padrão", "code": "Código documental", "run": "Executar ensaio",
             "save": "Salvar rascunho", "validate": "Validar", "publish_action": "Publicar padrão",
             "new": "Novo rascunho", "destination": "Destino", "unbound": "Clique com o botão esquerdo em uma pasta para vinculá-la",
+            "draft_name_prompt": "Nome do rascunho (identificador do padrão):",
             "fields": "Informações interpretadas", "indices": "Índices aplicados", "success": "Ensaio aprovado",
             "invalid": "Ensaio recusado", "empty_code": "Informe o código documental para executar o ensaio.",
             "choose_draft": "Selecione um rascunho ou crie um novo.", "saved": "Rascunho salvo (revisão {revision}).",
+            "choose_pattern": "Selecione um padrão publicado para desativar.",
             "validated": "Padrão válido. Destino: {folder} (ID: {folder_id}).",
             "validated_destinations": "Padrão válido. {count} destino(s) configurado(s).",
             "confirm_publish": "Publicar este padrão e ativá-lo para novas inclusões? A versão anterior será preservada no histórico.",
@@ -56,9 +58,11 @@ class DocumentStudioDialog(QDialog):
             "test": "Pattern dry run", "code": "Document code", "run": "Run test",
             "save": "Save draft", "validate": "Validate", "publish_action": "Publish pattern",
             "new": "New draft", "destination": "Destination", "unbound": "Left-click a folder to bind it",
+            "draft_name_prompt": "Draft name (pattern identifier):",
             "fields": "Interpreted information", "indices": "Applied indexes", "success": "Test passed",
             "invalid": "Test rejected", "empty_code": "Enter a document code to run the test.",
             "choose_draft": "Select a draft or create a new one.", "saved": "Draft saved (revision {revision}).",
+            "choose_pattern": "Select a published pattern to deactivate.",
             "validated": "Pattern is valid. Destination: {folder} (ID: {folder_id}).",
             "validated_destinations": "Pattern is valid. {count} destination(s) configured.",
             "confirm_publish": "Publish this pattern and activate it for new imports? The previous version will remain in history.",
@@ -82,9 +86,11 @@ class DocumentStudioDialog(QDialog):
             "test": "Prueba del patrón", "code": "Código documental", "run": "Ejecutar prueba",
             "save": "Guardar borrador", "validate": "Validar", "publish_action": "Publicar patrón",
             "new": "Nuevo borrador", "destination": "Destino", "unbound": "Haz clic izquierdo en una carpeta para vincularla",
+            "draft_name_prompt": "Nombre del borrador (identificador del patrón):",
             "fields": "Información interpretada", "indices": "Índices aplicados", "success": "Prueba aprobada",
             "invalid": "Prueba rechazada", "empty_code": "Introduce el código documental para ejecutar la prueba.",
             "choose_draft": "Selecciona un borrador o crea uno nuevo.", "saved": "Borrador guardado (revisión {revision}).",
+            "choose_pattern": "Selecciona un patrón publicado para desactivar.",
             "validated": "Patrón válido. Destino: {folder} (ID: {folder_id}).",
             "validated_destinations": "Patrón válido. {count} destino(s) configurado(s).",
             "confirm_publish": "¿Publicar y activar este patrón para nuevas inclusiones? La versión anterior se conservará en el historial.",
@@ -174,7 +180,7 @@ class DocumentStudioDialog(QDialog):
         self.toolbar_history.setObjectName("studioToolbarAction")
         actions.addWidget(self.toolbar_published); actions.addWidget(self.toolbar_history)
         root.insertWidget(0, toolbar)
-        self.toolbar_new.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._new_draft()))
+        self.toolbar_new.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._create_draft()))
         self.toolbar_save.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._save_draft()))
         self.toolbar_validate.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._validate()))
         self.toolbar_publish.clicked.connect(lambda: (self.tabs.setCurrentWidget(self.draft_tab), self._publish()))
@@ -306,7 +312,7 @@ class DocumentStudioDialog(QDialog):
         root.addWidget(footer)
         self.organization.currentIndexChanged.connect(self._organization_changed)
         self.tree.left_item_clicked.connect(self._tree_item_clicked)
-        self.new_draft_button.clicked.connect(self._new_draft)
+        self.new_draft_button.clicked.connect(self._create_draft)
         self.search.textChanged.connect(self._filter_tree)
         self.configure_indexes_button.clicked.connect(self._configure_folder_binding)
         self.definition.textChanged.connect(self._refresh_preview)
@@ -505,6 +511,27 @@ class DocumentStudioDialog(QDialog):
         self.destination_label.setText(self._t("unbound")); self.test_result.setText(self._t("choose_draft"))
         self.result_destination.clear(); self.result_indices.clear(); self.status.clear()
 
+    def _create_draft(self):
+        name, accepted = QInputDialog.getText(
+            self, self._t("new"), self._t("draft_name_prompt"), text=self.pattern_key.text().strip())
+        if not accepted:
+            return
+        name = name.strip()
+        if not name:
+            self._set_status("Informe um nome para o rascunho.", error=True)
+            return
+        self._new_draft()
+        self.pattern_key.setText(name)
+        try:
+            result = self.pattern_service.save_draft(
+                self.organization_id, name, self.definition.toPlainText(), self.bindings)
+            self.draft_id, self.draft_revision = result["id"], result["revision"]
+            self.editor_file_tab.setText(f"◇  {name}.jsonc")
+            self._populate_tree()
+            self._set_status(self._t("saved", revision=result["revision"]))
+        except Exception as exc:
+            self._set_status(str(exc), error=True)
+
     def _load_draft(self, draft_id):
         try:
             draft = self.pattern_service.get_draft(self.organization_id, draft_id)
@@ -513,8 +540,9 @@ class DocumentStudioDialog(QDialog):
             self.selected_folder_id = None
             self.pattern_key.setText(draft["name"])
             self.editor_file_tab.setText(f"◇  {draft['name']}.jsonc")
-            self.definition.setPlainText(draft.get("pattern_source") or json.dumps(
-                draft["definition"], ensure_ascii=False, indent=2))
+            source = draft.get("pattern_source") or json.dumps(
+                draft["definition"], ensure_ascii=False, indent=2)
+            self.definition.setPlainText(self._format_compact_json(source))
             folder_id = draft["definition"].get("folder_id")
             if folder_id in self.folder_names:
                 self.destination_label.setText(f"{self._t('destination')}: {self.folder_names[folder_id]} (ID: {folder_id})")
@@ -529,6 +557,17 @@ class DocumentStudioDialog(QDialog):
             self.status.clear()
         except Exception as exc:
             self._set_status(str(exc), error=True)
+
+    @staticmethod
+    def _format_compact_json(source):
+        """Indent compact strict JSON while preserving authored JSONC source."""
+        if "\n" in source or "\r" in source:
+            return source
+        try:
+            value = json.loads(source)
+        except (TypeError, ValueError):
+            return source
+        return json.dumps(value, ensure_ascii=False, indent=2)
 
     def _definition_from_editor(self):
         source = self.definition.toPlainText()
@@ -704,7 +743,7 @@ class DocumentStudioDialog(QDialog):
     def _deactivate_selected(self):
         row = self.published_table.currentRow()
         if row < 0:
-            self.published_status.setText(self._t("choose_draft")); return
+            self.published_status.setText(self._t("choose_pattern")); return
         pattern_id = self.published_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
         try:
             self.pattern_service.deactivate(self.organization_id, pattern_id)

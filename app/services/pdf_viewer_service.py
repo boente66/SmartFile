@@ -4,7 +4,7 @@ from collections import OrderedDict
 from pathlib import Path
 from threading import RLock
 
-import fitz
+import pymupdf as fitz
 from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QColor, QImage, QPainter
 

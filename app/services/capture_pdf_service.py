@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-import fitz
+import pymupdf as fitz
 from PIL import Image, UnidentifiedImageError
 from PyQt6.QtGui import QImage
 from pypdf import PdfReader, PdfWriter

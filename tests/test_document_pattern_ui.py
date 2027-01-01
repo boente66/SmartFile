@@ -185,3 +185,60 @@ def test_document_studio_binds_folder_saves_tests_and_publishes(tmp_path, monkey
     assert pattern_service.history(organization["id"], "studio.employee")[0]["status"] == "ACTIVE"
     assert dialog.published_table.item(0, 2).text() == "Ativo"
     dialog.close(); db.close(); _APP.processEvents()
+
+
+def test_document_studio_formats_compact_json_but_preserves_jsonc(tmp_path):
+    db = Database(str(tmp_path / "studio-json-format.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    service = DocumentPatternService(db)
+    document_service = DocumentService(database=db)
+    organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
+    definition = {
+        "classification": ["unidade", "setor", "tipo_documental"],
+        "fields": [
+            {"allowed_values": [65, 70], "name": "unidade", "type": "int"},
+            {"allowed_values": ["RH"], "name": "setor", "type": "string"},
+        ],
+        "name": "Recursos Humanos", "separator": "_", "version": 1,
+    }
+    compact_source = '{"classification":["unidade","setor","tipo_documental"],"fields":[{"allowed_values":[65,70],"name":"unidade","type":"int"},{"allowed_values":["RH"],"name":"setor","type":"string"}],"name":"Recursos Humanos","separator":"_","version":1}'
+    draft_id = service.save_draft(organization["id"], "rh.compact", compact_source)["id"]
+    dialog = DocumentStudioDialog(service, document_service, [organization_model])
+    dialog._load_draft(draft_id)
+    formatted = dialog.definition.toPlainText()
+    assert "\n" in formatted
+    assert '  "classification": [' in formatted
+    assert dialog._definition_from_editor() == definition
+
+    jsonc_source = '{\n  // manter comentário\n  "name": "Recursos Humanos",\n  "version": 1\n}'
+    jsonc_id = service.save_draft(organization["id"], "rh.jsonc", jsonc_source)["id"]
+    dialog._load_draft(jsonc_id)
+    assert dialog.definition.toPlainText() == jsonc_source
+    dialog.close(); db.close(); _APP.processEvents()
+
+
+def test_document_studio_deactivate_selected_published_pattern(tmp_path):
+    db = Database(str(tmp_path / "studio-deactivate.db"))
+    organization = db.fetch_one("SELECT id,name FROM organizations WHERE is_default=1")
+    folder_id = db.connect().execute(
+        "INSERT INTO folders(organization_id,name,created_at,updated_at,status) VALUES (?,?,?,?, 'ACTIVE')",
+        (organization["id"], "Destino Studio", "now", "now"),
+    ).lastrowid
+    service = DocumentPatternService(db)
+    service.publish(organization["id"], "studio.deactivate", {
+        "folder_id": folder_id,
+        "fields": [{"key": "employee", "label": "Matrícula", "type": "integer"}],
+    })
+    organization_model = type("Organization", (), dict(id=organization["id"], name=organization["name"]))()
+    dialog = DocumentStudioDialog(service, DocumentService(database=db), [organization_model])
+
+    dialog.deactivate_button.click()
+    assert dialog.published_status.text() == "Selecione um padrão publicado para desativar."
+    assert dialog.published_table.rowCount() == 1
+
+    dialog.published_table.selectRow(0)
+    dialog.deactivate_button.click()
+    assert dialog.published_table.rowCount() == 0
+    assert service.history(organization["id"], "studio.deactivate")[0]["status"] == "INACTIVE"
+    assert dialog.history_table.rowCount() == 1
+    dialog.close(); db.close(); _APP.processEvents()

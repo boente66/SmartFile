@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-import fitz
+import pymupdf as fitz
 from PyQt6.QtGui import QImage
 
 from app.errors.handwritten_signature_exceptions import (

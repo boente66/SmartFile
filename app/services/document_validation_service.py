@@ -149,7 +149,7 @@ class DocumentValidationService:
             if not row or row[0] != record.organization_id:
                 raise PermissionError("Comprovante de outra organização.")
         # A canonical artifact must be an actual readable final PDF.
-        import fitz
+        import pymupdf as fitz
         with fitz.open(source) as pdf:
             if not pdf.is_pdf or pdf.page_count < 1:
                 raise ValueError("O artefato canônico deve ser um PDF válido com páginas.")

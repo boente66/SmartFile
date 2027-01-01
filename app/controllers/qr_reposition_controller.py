@@ -50,7 +50,7 @@ class QrRepositionController(QObject):
             x, y = 1-y, x
         source, page_number = self.viewer._path, self.viewer._page
         def inspect(cancelled):
-            import fitz
+            import pymupdf as fitz
             service = QrRepositionService(validation)
             with fitz.open(source) as document:
                 page = document[page_number-1]
