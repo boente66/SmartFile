@@ -15,6 +15,12 @@ O fluxo de confirmação já ocorria antes de `save_draft`, mas a geração do
 conteúdo estava acoplada à tela. Não havia uma função reutilizável para o
 modelo inicial.
 
+Na auditoria, o filtro `to_date` comparava uma data civil com
+`julianday(created_at) <= julianday(to_date)`. Assim, `2027-01-01` significava
+somente meia-noite e excluía eventos no restante do dia. A falha do teste do
+Studio era do próprio teste: ele usava `json.loads` sobre uma fonte JSONC que
+preserva comentários.
+
 ## Alterações realizadas
 
 - Criada a função `initial_v2_jsonc()` em
@@ -27,6 +33,13 @@ modelo inicial.
   alterar o adaptador v1 nem a estrutura de padrões publicados existentes.
 - Adicionados testes de criação, cancelamento, edição/salvamento com
   preservação do JSONC, validação de modelo incompleto e ausência de publicação.
+- Corrigido o filtro de auditoria para tratar `to_date` no formato
+  `AAAA-MM-DD` como dia civil inclusivo, usando o início do dia seguinte como
+  limite exclusivo; limites com horário continuam com precisão e comparação
+  inclusiva.
+- Adicionado teste de regressão derivado do timestamp persistido e corrigido o
+  teste visual para usar `loads_jsonc`, verificar o contrato v2 e preservar
+  comentários durante a edição.
 
 Arquivos modificados:
 
@@ -34,6 +47,9 @@ Arquivos modificados:
 - `app/views/document_studio_dialog.py`
 - `app/services/document_pattern_engine.py`
 - `tests/test_document_pattern_ui.py`
+- `app/repositories/audit_log_repository.py`
+- `tests/test_enterprise_traceability.py`
+- `tests/test_studio_view.py`
 
 ## Estrutura final do modelo JSONC v2
 
@@ -98,10 +114,14 @@ ou persistir qualquer registro.
 - `./.venv/bin/python -m pytest -q tests/test_document_pattern_ui.py -k 'new_draft or jsonc_draft_preserves'`
   - Resultado: `1 passed, 7 deselected`, incluindo fechamento e reabertura do
     rascunho criado pelo template.
+- `QT_QPA_PLATFORM=offscreen ./.venv/bin/python -m pytest -q tests/test_enterprise_traceability.py::test_audit_filters_and_admin_access tests/test_studio_view.py::test_studio_view_name_resolves_to_the_single_line_numbered_workbench -vv`
+  - Resultado: `2 passed in 6.62s`.
+- `QT_QPA_PLATFORM=offscreen ./.venv/bin/python -m pytest -q tests/test_enterprise_traceability.py::test_audit_to_date_includes_the_complete_civil_day tests/test_document_pattern_ui.py::test_new_draft_uses_editable_v2_jsonc_template_and_cancel_is_side_effect_free tests/test_document_pattern_ui.py::test_document_studio_formats_compact_json_but_preserves_jsonc`
+  - Resultado: `3 passed in 7.77s`.
 - `./.venv/bin/python -m pytest -q`
-  - A execução foi iniciada, avançou até aproximadamente 57% sem falhas
-    observadas e foi interrompida manualmente durante a sessão por exceder o
-    tempo operacional disponível. Não há resultado final da suíte completa.
+  - A execução headless avançou até aproximadamente 65% sem falhas observadas,
+    mas ficou bloqueada em I/O do diretório sincronizado por mais de 25 minutos.
+    Não há resultado local final; a aprovação definitiva deve vir do workflow CI.
 
 Também foi executado `git diff --check` sem relatório de whitespace inválido.
 
@@ -111,8 +131,10 @@ Também foi executado `git diff --check` sem relatório de whitespace inválido.
   campos, índices e composição antes de validar/publicar.
 - Não foi feita homologação visual em uma instalação física do Linux Mint;
   foi usada a execução Qt offscreen dos testes.
-- A suíte completa precisa ser repetida em uma janela dedicada para obter um
-  resultado final, pois a execução desta sessão foi interrompida.
+- A suíte completa precisa ser confirmada pelo workflow CI, pois a execução
+  local ficou bloqueada em I/O do OneDrive.
+- A homologação física Linux Mint e a confirmação dos workflows Python/Debian
+  ainda dependem da execução após o push desta correção.
 - A aceitação de `description` amplia de forma aditiva o contrato v2; clientes
   antigos que ignorarem a propriedade continuam podendo consumir o restante da
   definição, mas devem ser atualizados se precisarem exibir a descrição.
