@@ -254,7 +254,16 @@ def test_new_draft_uses_editable_v2_jsonc_template_and_cancel_is_side_effect_fre
     dialog.save_button.click()
     assert db.fetch_one("SELECT pattern_source FROM studio_drafts")["pattern_source"] == edited
     assert service.history(organization["id"]) == []
-    dialog.close(); db.close(); _APP.processEvents()
+    draft_id = dialog.draft_id
+    dialog.close(); _APP.processEvents()
+
+    reopened = DocumentStudioDialog(
+        service, DocumentService(database=db),
+        [type("Organization", (), dict(id=organization["id"], name=organization["name"]))()],
+    )
+    reopened._load_draft(draft_id)
+    assert reopened.definition.toPlainText() == edited
+    reopened.close(); db.close(); _APP.processEvents()
 
 
 def test_document_studio_deactivate_selected_published_pattern(tmp_path):
